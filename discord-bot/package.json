@@ -1,0 +1,20 @@
+{
+  "name": "makima-discord-bot",
+  "version": "1.0.0",
+  "description": "Makima Discord Voice & Movie Watch-Along Bot powered by Gemini Live API",
+  "main": "bot.js",
+  "scripts": {
+    "start": "node bot.js"
+  },
+  "dependencies": {
+    "@discordjs/voice": "^0.18.0",
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.7",
+    "opusscript": "^0.1.1",
+    "prism-media": "^1.3.5",
+    "ws": "^8.18.0"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
