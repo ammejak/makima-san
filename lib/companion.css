@@ -1,55 +1,265 @@
-/* Makima Gemini Live Companion — mobile-first overlay for iOS & Desktop */
-#gcBar {
+/* Makima Gemini Live Companion — Sleek Grok-style UI for iOS & Desktop */
+
+/* Clean atmospheric companion mode (no checkerboard, full-bleed viewport) */
+body.gc-clean {
+  background: radial-gradient(circle at 50% 34%, #2c1826 0%, #150e19 52%, #0a080f 100%) !important;
+  overflow: hidden !important;
+}
+body.gc-clean header,
+body.gc-clean #panel,
+body.gc-clean #drop,
+body.gc-clean #appStatus,
+body.gc-clean #stageLabel,
+body.gc-clean #stageTools {
+  display: none !important;
+}
+body.gc-clean #main,
+body.gc-clean #stage {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  max-width: none !important;
+  background: transparent !important;
+  background-image: none !important;
+}
+body.gc-clean #stage.checker {
+  background: radial-gradient(circle at 50% 34%, rgba(225, 74, 115, 0.16) 0%, rgba(21, 14, 25, 0.4) 55%, rgba(10, 8, 15, 0.92) 100%) !important;
+}
+body.gc-clean.gc-speaking #stage.checker {
+  background: radial-gradient(circle at 50% 34%, rgba(244, 92, 134, 0.28) 0%, rgba(24, 14, 28, 0.42) 55%, rgba(10, 8, 15, 0.92) 100%) !important;
+  transition: background 0.35s ease;
+}
+
+/* Top-right minimal controls */
+#gcTopBar {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top));
+  left: 16px;
+  right: 16px;
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+}
+#gcBrand {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: rgba(18, 14, 26, 0.62);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f7f3fa;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+#gcDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.35);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+#gcDot.live {
+  background: #4ade80;
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.85);
+}
+#gcDot.speaking {
+  background: #fb7185;
+  box-shadow: 0 0 12px rgba(251, 113, 133, 0.95);
+}
+#gcDot.error {
+  background: #f87171;
+  box-shadow: 0 0 10px rgba(248, 113, 113, 0.9);
+}
+.gc-top-actions {
+  pointer-events: auto;
+  display: flex;
+  gap: 8px;
+}
+.gc-pill-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(18, 14, 26, 0.65);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  color: #f7f3fa;
+  border-radius: 999px;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.gc-pill-btn:hover { background: rgba(34, 26, 46, 0.82); border-color: rgba(255,255,255,0.24); }
+.gc-pill-btn:active { transform: scale(0.95); }
+
+/* Bottom Companion Dock Container */
+#gcDockWrap {
   position: fixed;
   left: 50%;
   bottom: max(18px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
   z-index: 9999;
+  width: min(92vw, 440px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+}
+
+/* Live Subtitle / Toast Bubble */
+#gcSubtitle {
+  pointer-events: auto;
+  max-width: 100%;
+  padding: 10px 16px;
+  border-radius: 18px;
+  background: rgba(16, 13, 24, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f7f2f9;
+  font-size: 13.5px;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  display: none;
+}
+#gcSubtitle.show { display: block; }
+#gcSubtitle.error {
+  border-color: rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+/* Quick Expression Chips */
+#gcExprBar {
+  pointer-events: auto;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.gc-expr {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(18, 14, 26, 0.58);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: rgba(247, 242, 249, 0.86);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.gc-expr:hover, .gc-expr.active {
+  background: rgba(225, 74, 115, 0.32);
+  border-color: rgba(244, 114, 152, 0.65);
+  color: #fff;
+}
+
+/* Optional Text Input Row (toggled by chat button) */
+#gcTextRow {
+  pointer-events: auto;
+  width: 100%;
+  display: none;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  background: rgba(18, 14, 26, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+#gcTextRow.open { display: flex; }
+#gcTextInput {
+  flex: 1;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #fff;
+  font-size: 14px;
+  min-width: 0;
+}
+#gcTextInput::placeholder { color: rgba(244, 240, 248, 0.45); }
+#gcSendBtn {
+  appearance: none;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #e14a73, #b92b58);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+/* Main Floating Action Dock */
+#gcBar {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-radius: 999px;
-  background: rgba(18, 16, 26, 0.86);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: rgba(18, 14, 26, 0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.52);
   color: #f4f2f8;
 }
-#gcBar button {
+#gcCallBtn {
+  position: relative;
   appearance: none;
   border: none;
   cursor: pointer;
   border-radius: 999px;
+  background: linear-gradient(135deg, #ec4879, #b92352);
+  color: #fff;
   font-size: 14px;
-  font-weight: 600;
-  padding: 10px 16px;
+  font-weight: 700;
+  padding: 11px 22px;
+  min-width: 116px;
+  box-shadow: 0 4px 18px rgba(236, 72, 121, 0.42);
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+#gcCallBtn:active { transform: scale(0.95); }
+#gcCallBtn.live {
+  background: linear-gradient(135deg, #ef4444, #b91c1c);
+  box-shadow: 0 0 0 calc(var(--mic-ring, 0) * 14px) rgba(239, 68, 68, 0.28), 0 4px 18px rgba(239, 68, 68, 0.45);
+}
+.gc-icon-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.09);
+  color: #f4f2f8;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  cursor: pointer;
   transition: transform 0.12s ease, background 0.15s ease;
 }
-#gcBar button:active { transform: scale(0.95); }
-#gcCallBtn {
-  background: linear-gradient(135deg, #e14a73, #b92b58);
-  color: #fff;
-  min-width: 112px;
-}
-#gcCallBtn.live {
-  background: linear-gradient(135deg, #e53935, #a91f1d);
-}
-#gcSettingsBtn, #gcModeBtn {
-  background: rgba(255, 255, 255, 0.11);
-  color: #f4f2f8;
-  padding: 10px 12px;
-}
-#gcStatus {
-  font-size: 12px;
-  color: rgba(244, 242, 248, 0.78);
-  max-width: 140px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.gc-icon-btn:hover { background: rgba(255, 255, 255, 0.18); }
+.gc-icon-btn:active { transform: scale(0.92); }
+.gc-icon-btn.active { background: rgba(236, 72, 121, 0.32); border-color: rgba(236, 72, 121, 0.7); }
+
+/* Settings Modal */
 #gcModal {
   position: fixed;
   inset: 0;
@@ -58,63 +268,48 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: rgba(6, 4, 10, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
 }
 #gcModal.open { display: flex; }
 #gcCard {
   width: 100%;
-  max-width: 420px;
-  background: #181522;
+  max-width: 430px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: #171321;
   border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 20px;
-  padding: 20px;
+  border-radius: 22px;
+  padding: 22px;
   color: #f4f2f8;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
 }
 #gcCard h3 { margin: 0 0 6px; font-size: 18px; }
-#gcCard p.sub { margin: 0 0 14px; font-size: 12px; color: rgba(244,242,248,0.68); line-height: 1.45; }
-#gcCard label { display: block; font-size: 12px; margin: 12px 0 4px; color: rgba(244,242,248,0.85); }
+#gcCard p.sub { margin: 0 0 14px; font-size: 12.5px; color: rgba(244,242,248,0.68); line-height: 1.5; }
+#gcCard p.sub a { color: #f47298; text-decoration: none; }
+#gcCard label { display: block; font-size: 12px; font-weight: 600; margin: 12px 0 5px; color: rgba(244,242,248,0.86); }
 #gcCard input, #gcCard select, #gcCard textarea {
   width: 100%;
   box-sizing: border-box;
-  border-radius: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
   padding: 10px 12px;
   font-size: 14px;
 }
+#gcCard select option { background: #1c1728; color: #fff; }
 #gcCard textarea { min-height: 76px; resize: vertical; }
-.gc-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.gc-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .gc-actions button {
   border: none;
-  border-radius: 10px;
-  padding: 9px 16px;
+  border-radius: 12px;
+  padding: 10px 18px;
   font-weight: 600;
+  font-size: 14px;
   cursor: pointer;
 }
-#gcSave { background: #e14a73; color: #fff; }
+#gcSave { background: linear-gradient(135deg, #ec4879, #b92352); color: #fff; }
 #gcClose { background: rgba(255,255,255,0.12); color: #fff; }
-
-/* Companion full-screen clean mode hides heavy editor panel on mobile/iOS */
-body.gc-clean header,
-body.gc-clean #panel,
-body.gc-clean #drop,
-body.gc-clean #appStatus {
-  display: none !important;
-}
-body.gc-clean #stage,
-body.gc-clean #app {
-  width: 100vw !important;
-  height: 100dvh !important;
-  max-width: none !important;
-  inset: 0 !important;
-  position: fixed !important;
-}
-@media (max-width: 768px) {
-  #gcBar { gap: 6px; padding: 8px 10px; }
-  #gcStatus { display: none; }
-}
