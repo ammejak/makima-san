@@ -87,8 +87,6 @@ body.csm-stage[data-outfit="bloodmoon"] #viewport {
   border-radius: 999px;
   border: 1px solid var(--csm-line-strong);
   background: var(--csm-glass-strong);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   color: var(--csm-gold);
   font-family: var(--csm-sans);
   font-size: 13px;
@@ -272,8 +270,6 @@ body.csm-hud-hidden #csmHud * {
   border-radius: 999px;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   color: var(--csm-cream);
   cursor: pointer;
   opacity: 0.65;
@@ -307,8 +303,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   border-radius: 999px;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   color: var(--csm-gold);
   font-size: 11px;
   font-weight: 600;
@@ -369,8 +363,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   border-radius: 999px;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 #csmSwitcher button {
   appearance: none;
@@ -401,8 +393,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   border-radius: 999px;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
 }
 #csmNav button {
   appearance: none;
@@ -502,8 +492,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   appearance: none;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   color: var(--csm-cream);
   padding: 8px 15px;
   border-radius: 999px;
@@ -529,8 +517,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   padding: 6px 8px 6px 16px;
   border-radius: 999px;
   background: var(--csm-glass-strong);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   border: 1px solid var(--csm-line-strong);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
 }
@@ -603,8 +589,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   border-radius: 999px;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
   color: var(--csm-cream);
   font-family: var(--csm-sans);
   font-size: 13px;
@@ -659,8 +643,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   appearance: none;
   border: 1px solid var(--csm-line);
   background: var(--csm-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   color: var(--csm-cream);
   width: 39px;
   height: 39px;
@@ -684,8 +666,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   border-radius: 999px;
   border: 1px solid var(--csm-line-strong);
   background: var(--csm-glass-strong);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
 }
 #csmDeck.open { display: inline-flex; }
 #csmDeckTrack {
@@ -723,8 +703,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   justify-content: center;
   padding: 20px;
   background: rgba(8, 4, 8, 0.56);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 #csmModalBackdrop.open { display: flex; }
 
@@ -736,8 +714,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   border-radius: 22px;
   border: 1px solid var(--csm-line);
   background: rgba(22, 13, 22, 0.92);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.68);
   padding: 22px 24px;
   color: var(--csm-cream);
@@ -930,8 +906,6 @@ body.csm-hud-hidden #csmRestoreBtn { display: inline-flex; }
   justify-content: center;
   padding: 16px;
   background: rgba(8, 4, 8, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   font-family: var(--csm-sans);
 }
 #gcModal.open { display: flex; }
@@ -1086,8 +1060,6 @@ body.csm-hud-hidden .csm-hotspot {
   overflow: hidden;
   border: 1px solid var(--csm-line-strong);
   background: rgba(16, 9, 16, 0.9);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
 }
 #gcScreenPip.active { display: flex; }
@@ -1130,8 +1102,6 @@ body.csm-hud-hidden .csm-hotspot {
   justify-content: center;
   padding: 16px;
   background: rgba(8, 4, 8, 0.74);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   font-family: var(--csm-sans);
 }
 #gcMemModal.open { display: flex; }
@@ -1264,4 +1234,56 @@ body.csm-hud-hidden .csm-hotspot {
   .csm-act-btn { padding: 8px 12px; font-size: 12px; }
   #gcCallBtn { padding: 9px 16px; font-size: 12.5px; }
   #csmTip { display: none; }
+}
+
+/* Main-Screen Idle / Auto Actions Tab */
+#gcAutoBar {
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top) + 48px));
+  right: 16px;
+  z-index: 9996;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 7px;
+  border-radius: 16px;
+  background: rgba(16, 10, 20, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.gc-auto-label {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: rgba(247, 242, 249, 0.52);
+  text-align: center;
+  margin-bottom: 1px;
+}
+.gc-auto-chip {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(247, 242, 249, 0.72);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.gc-auto-chip.on {
+  background: rgba(225, 74, 115, 0.34);
+  border-color: rgba(244, 114, 152, 0.72);
+  color: #fff;
+}
+@media (max-width: 768px) {
+  #gcAutoBar {
+    top: max(56px, calc(env(safe-area-inset-top) + 44px));
+    right: 10px;
+    padding: 6px 5px;
+    gap: 4px;
+  }
+  .gc-auto-chip { padding: 4px 8px; font-size: 10.5px; }
 }
