@@ -1,0 +1,10 @@
+{
+  "name": "Makima Gemini Companion",
+  "short_name": "Makima",
+  "description": "Live 2.5D Anime Companion powered by Gemini Live API",
+  "start_url": "./?companion=1",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0e0c14",
+  "theme_color": "#e14a73"
+}
