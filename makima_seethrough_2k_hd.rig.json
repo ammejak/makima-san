@@ -17,7 +17,7 @@
     "mouthForm": 0,
     "mouthCY": 0.05,
     "body": 0,
-    "physAmp": 2.31,
+    "physAmp": 0,
     "soft": 2,
     "browAngL": 0,
     "browAngR": 0,
@@ -27,12 +27,12 @@
     "bangR": 0,
     "armY": 0,
     "armPos": 0,
-    "bust": 4,
+    "bust": 0,
     "bustY": 3,
     "irisScale": 1,
     "mouthEase": 1,
     "eyeEase": 0.3,
-    "fhAmp": 2.4,
+    "fhAmp": 0,
     "fhSoft": 1.32,
     "eyeCY": 0,
     "eyeCAng": 0,
@@ -40,20 +40,20 @@
     "eyeScaleL": 1,
     "eyeScaleR": 1,
     "mouthScale": 1.23,
-    "accAmp": 1,
+    "accAmp": 0,
     "bodyTurn": 0,
     "volume": 1,
     "mouthWide": -1,
-    "wind": 1
+    "wind": 0
   },
   "preset": null,
   "auto": {
     "idle": false,
-    "blink": true,
+    "blink": false,
     "rand": false,
     "talk": false,
     "mouse": false,
-    "phys": true
+    "phys": false
   },
   "background": "green",
   "layers": [
