@@ -48,11 +48,11 @@
   },
   "preset": null,
   "auto": {
-    "idle": true,
+    "idle": false,
     "blink": true,
-    "rand": true,
-    "talk": true,
-    "mouse": true,
+    "rand": false,
+    "talk": false,
+    "mouse": false,
     "phys": true
   },
   "background": "green",
