@@ -5,7 +5,7 @@ const path = require('path');
 const { PassThrough } = require('stream');
 const WebSocket = require('ws');
 const prism = require('prism-media');
-const { Client, GatewayIntentBits } = require('discord.js');
+const { Client, GatewayIntentBits, Partials } = require('discord.js');
 const {
   joinVoiceChannel,
   createAudioPlayer,
@@ -429,14 +429,53 @@ function destroySession(guildId) {
   pushToGist();
 }
 
+// ---------- Text Reply Helper (for DMs & server text chat when not in voice) ----------
+async function replyViaGeminiText(promptText, imgAttachment) {
+  await pullFromGist();
+  const parts = [];
+  if (imgAttachment) {
+    try {
+      const res = await fetch(imgAttachment.url);
+      const arr = Buffer.from(await res.arrayBuffer());
+      parts.push({
+        inlineData: {
+          mimeType: imgAttachment.contentType || 'image/jpeg',
+          data: arr.toString('base64')
+        }
+      });
+    } catch {}
+  }
+  parts.push({ text: promptText || 'What do you think of this?' });
+
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+  const r = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: buildSystemPrompt('') }] },
+      contents: [{ role: 'user', parts }]
+    })
+  });
+  if (!r.ok) throw new Error(`Gemini HTTP ${r.status}`);
+  const data = await r.json();
+  const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+  if (reply) {
+    appendMemory('user', promptText || '[shared image]');
+    appendMemory('model', reply);
+  }
+  return reply || '…';
+}
+
 // ---------- Discord Client ----------
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.MessageContent,
     GatewayIntentBits.GuildVoiceStates
-  ]
+  ],
+  partials: [Partials.Channel]
 });
 
 client.once('ready', async () => {
@@ -450,9 +489,26 @@ client.once('ready', async () => {
 });
 
 client.on('messageCreate', async (message) => {
-  if (message.author.bot || !message.guild) return;
+  if (message.author.bot) return;
   const content = message.content.trim();
-  const mentioned = message.mentions.has(client.user);
+  const isDM = !message.guild;
+  const mentioned = !isDM && message.mentions.has(client.user);
+
+  const imgAttachment = [...message.attachments.values()].find(a =>
+    String(a.contentType || '').startsWith('image/')
+  );
+
+  // Direct Message chat with Makima (no prefix needed!)
+  if (isDM && !content.startsWith(PREFIX)) {
+    if (!content && !imgAttachment) return;
+    try {
+      await message.channel.sendTyping();
+      const reply = await replyViaGeminiText(content, imgAttachment);
+      return message.reply(reply);
+    } catch (err) {
+      return message.reply('Could not reach Gemini right now: ' + err.message);
+    }
+  }
 
   if (!content.startsWith(PREFIX) && !mentioned) return;
 
@@ -465,6 +521,7 @@ client.on('messageCreate', async (message) => {
   const arg = rest.join(' ');
 
   if (cmd === 'join' || cmd === 'watch') {
+    if (isDM) return message.reply('Use `!join` or `!watch <movie>` inside a server channel while connected to a voice channel.');
     const vc = message.member?.voice?.channel;
     if (!vc) {
       return message.reply('Join a Discord voice channel first, then run `!join` or `!watch <movie>`.');
@@ -492,6 +549,7 @@ client.on('messageCreate', async (message) => {
   }
 
   if (cmd === 'leave') {
+    if (isDM) return;
     destroySession(message.guild.id);
     return message.reply('Left the voice channel and synced memory.');
   }
@@ -521,34 +579,39 @@ client.on('messageCreate', async (message) => {
 
   if (cmd === 'makima' || mentioned) {
     const promptText = cmd === 'makima' ? arg : withoutPrefix;
-    const session = sessions.get(message.guild.id);
-    if (!session || !session.setupReady || session.ws.readyState !== WebSocket.OPEN) {
-      return message.reply('Run `!join` in a voice channel first so Makima can connect to Gemini Live.');
-    }
+    const session = !isDM ? sessions.get(message.guild.id) : null;
 
-    const imgAttachment = [...message.attachments.values()].find(a =>
-      String(a.contentType || '').startsWith('image/')
-    );
-    if (imgAttachment) {
-      try {
-        const res = await fetch(imgAttachment.url);
-        const arr = Buffer.from(await res.arrayBuffer());
-        session.ws.send(JSON.stringify({
-          realtimeInput: {
-            video: {
-              data: arr.toString('base64'),
-              mimeType: imgAttachment.contentType || 'image/jpeg'
+    if (session && session.setupReady && session.ws.readyState === WebSocket.OPEN) {
+      if (imgAttachment) {
+        try {
+          const res = await fetch(imgAttachment.url);
+          const arr = Buffer.from(await res.arrayBuffer());
+          session.ws.send(JSON.stringify({
+            realtimeInput: {
+              video: {
+                data: arr.toString('base64'),
+                mimeType: imgAttachment.contentType || 'image/jpeg'
+              }
             }
-          }
-        }));
-      } catch (err) {
-        console.warn('Could not fetch attachment:', err.message);
+          }));
+        } catch (err) {
+          console.warn('Could not fetch attachment:', err.message);
+        }
       }
+      if (promptText) {
+        appendMemory('user', promptText);
+        session.ws.send(JSON.stringify({ realtimeInput: { text: promptText } }));
+      }
+      return;
     }
 
-    if (promptText) {
-      appendMemory('user', promptText);
-      session.ws.send(JSON.stringify({ realtimeInput: { text: promptText } }));
+    // Fallback to direct text reply when not in a voice channel
+    try {
+      await message.channel.sendTyping();
+      const reply = await replyViaGeminiText(promptText, imgAttachment);
+      return message.reply(reply);
+    } catch (err) {
+      return message.reply('Could not reach Gemini right now: ' + err.message);
     }
   }
 });
