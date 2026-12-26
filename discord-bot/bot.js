@@ -1,4 +1,4 @@
-/* Makima Discord Voice & Movie Watch-Along Bot (Gemini Live API) */
+/* Makima Discord Voice & Movie Watch-Along Bot — Shared Private GitHub Gist Memory Sync */
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
@@ -17,39 +17,225 @@ const {
   VoiceConnectionStatus
 } = require('@discordjs/voice');
 
-const DISCORD_TOKEN = process.env.DISCORD_TOKEN;
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const DISCORD_TOKEN = (process.env.DISCORD_TOKEN || '').trim();
+const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_MODEL = process.env.GEMINI_LIVE_MODEL || 'models/gemini-2.5-flash-native-audio-preview-12-2025';
 const MAKIMA_LANGUAGE = process.env.MAKIMA_LANGUAGE || 'English';
 const MAKIMA_VOICE = process.env.MAKIMA_VOICE || 'Aoede';
 const PREFIX = process.env.COMMAND_PREFIX || '!';
+
+// Optional Private GitHub Gist sync (shares memory simultaneously with the website!)
+const GITHUB_TOKEN = (process.env.GITHUB_TOKEN || '').trim();
+let GIST_ID = (process.env.GIST_ID || '').trim();
+const GIST_FILENAME = 'makima-memory.json';
+
 const MEM_FILE = path.join(__dirname, 'memory.json');
+const MAX_STORED_TURNS = 300;
+const INJECT_RECENT_TURNS = 20;
+const MAX_FACTS = 25;
 
 if (!DISCORD_TOKEN || !GEMINI_API_KEY) {
-  console.error('Missing DISCORD_TOKEN or GEMINI_API_KEY in .env');
+  console.error('Missing DISCORD_TOKEN or GEMINI_API_KEY in discord-bot/.env');
   process.exit(1);
 }
 
-// ---------- Persistent Memory ----------
-function loadMemory() {
+// ---------- Shared Memory Store (v2 schema, identical to Web App) ----------
+function loadStore() {
   try {
-    const data = JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'));
-    return Array.isArray(data) ? data : [];
+    const raw = JSON.parse(fs.readFileSync(MEM_FILE, 'utf8'));
+    if (Array.isArray(raw)) {
+      return { version: 2, pinnedNotes: '', facts: [], memory: raw };
+    }
+    return {
+      version: 2,
+      pinnedNotes: String(raw.pinnedNotes || ''),
+      facts: Array.isArray(raw.facts) ? raw.facts : [],
+      memory: Array.isArray(raw.memory) ? raw.memory : []
+    };
   } catch {
-    return [];
+    return { version: 2, pinnedNotes: '', facts: [], memory: [] };
   }
 }
+
+function saveStore(store) {
+  const clean = {
+    version: 2,
+    updatedAt: new Date().toISOString(),
+    pinnedNotes: String(store.pinnedNotes || ''),
+    facts: mergeFactsLists(store.facts, []),
+    memory: mergeMemoryLists(store.memory, [])
+  };
+  fs.writeFileSync(MEM_FILE, JSON.stringify(clean, null, 2));
+  return clean;
+}
+
+function mergeMemoryLists(a, b) {
+  const merged = [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])];
+  const seen = new Set();
+  const out = [];
+  for (const m of merged) {
+    if (!m || !m.text) continue;
+    const key = `${m.role}|${String(m.text).trim()}|${String(m.ts || '').slice(0, 19)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      role: m.role === 'user' ? 'user' : 'model',
+      text: String(m.text).trim(),
+      ts: m.ts || new Date().toISOString()
+    });
+  }
+  out.sort((x, y) => String(x.ts).localeCompare(String(y.ts)));
+  return out.slice(-MAX_STORED_TURNS);
+}
+
+function mergeFactsLists(a, b) {
+  const merged = [...(Array.isArray(b) ? b : []), ...(Array.isArray(a) ? a : [])];
+  const seen = new Set();
+  const out = [];
+  for (const f of merged) {
+    const txt = String(typeof f === 'string' ? f : f?.text || '').trim();
+    const key = txt.toLowerCase();
+    if (!txt || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ text: txt, ts: f?.ts || new Date().toISOString() });
+  }
+  return out.slice(-MAX_FACTS);
+}
+
+const FACT_PATTERNS = [
+  /\b(?:my name is|call me|i'?m called)\s+([a-z0-9][a-z0-9\s'-]{1,30})/i,
+  /\b(?:i live in|i'?m from|i am from)\s+([a-z][a-z\s,'-]{1,36})/i,
+  /\b(?:i work as|my job is|i study)\s+([^.!?\n]{2,50})/i,
+  /\b(?:my favorite|i really like|i love)\s+([^.!?\n]{2,50})/i,
+  /\b(?:remember that|don'?t forget(?: that)?)\s+([^.!?\n]{3,80})/i
+];
+
+function extractDurableFact(text) {
+  const clean = String(text || '').trim();
+  if (clean.length < 6 || clean.length > 220) return null;
+  for (const re of FACT_PATTERNS) {
+    if (re.test(clean)) return clean.replace(/\s+/g, ' ').slice(0, 120);
+  }
+  return null;
+}
+
+let gistPushTimer = null;
+
 function appendMemory(role, text) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  const mem = loadMemory();
-  const last = mem[mem.length - 1];
+  const store = loadStore();
+  const last = store.memory[store.memory.length - 1];
   if (last && last.role === role && last.text === clean) return;
-  mem.push({ role, text: clean, ts: new Date().toISOString() });
-  fs.writeFileSync(MEM_FILE, JSON.stringify(mem.slice(-300), null, 2));
+  store.memory.push({ role, text: clean, ts: new Date().toISOString() });
+  if (role === 'user') {
+    const fact = extractDurableFact(clean);
+    if (fact) store.facts.push({ text: fact, ts: new Date().toISOString() });
+  }
+  saveStore(store);
+  scheduleGistPush();
+}
+
+function addFact(text) {
+  const clean = String(text || '').trim();
+  if (!clean) return;
+  const store = loadStore();
+  store.facts.push({ text: clean, ts: new Date().toISOString() });
+  saveStore(store);
+  scheduleGistPush();
+}
+
+// ---------- Private GitHub Gist Sync ----------
+async function ensureGistExists() {
+  if (!GITHUB_TOKEN || GIST_ID) return;
+  try {
+    const store = loadStore();
+    const r = await fetch('https://api.github.com/gists', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        description: 'Makima Shared Memory (Web + Discord Bot)',
+        public: false,
+        files: {
+          [GIST_FILENAME]: { content: JSON.stringify(store, null, 2) }
+        }
+      })
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const created = await r.json();
+    GIST_ID = created.id;
+    console.log(`\n[Gist Sync] Created private Gist! Add this to your .env AND website Settings:\nGIST_ID=${GIST_ID}\n`);
+  } catch (err) {
+    console.warn('[Gist Sync] Could not auto-create Gist:', err.message);
+  }
+}
+
+async function pullFromGist() {
+  if (!GITHUB_TOKEN || !GIST_ID) return false;
+  try {
+    const r = await fetch(`https://api.github.com/gists/${encodeURIComponent(GIST_ID)}`, {
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: 'application/vnd.github+json'
+      }
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const gist = await r.json();
+    const file = gist.files?.[GIST_FILENAME] || Object.values(gist.files || {})[0];
+    if (file?.content) {
+      const remote = JSON.parse(file.content);
+      const local = loadStore();
+      saveStore({
+        pinnedNotes: remote.pinnedNotes || local.pinnedNotes || '',
+        facts: mergeFactsLists(local.facts, remote.facts),
+        memory: mergeMemoryLists(local.memory, remote.memory)
+      });
+    }
+    return true;
+  } catch (err) {
+    console.warn('[Gist Sync] Pull failed:', err.message);
+    return false;
+  }
+}
+
+async function pushToGist() {
+  if (!GITHUB_TOKEN || !GIST_ID) return false;
+  try {
+    await pullFromGist();
+    const store = loadStore();
+    const r = await fetch(`https://api.github.com/gists/${encodeURIComponent(GIST_ID)}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Accept: 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        files: {
+          [GIST_FILENAME]: { content: JSON.stringify(store, null, 2) }
+        }
+      })
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return true;
+  } catch (err) {
+    console.warn('[Gist Sync] Push failed:', err.message);
+    return false;
+  }
+}
+
+function scheduleGistPush() {
+  if (!GITHUB_TOKEN || !GIST_ID) return;
+  clearTimeout(gistPushTimer);
+  gistPushTimer = setTimeout(() => { pushToGist(); }, 1200);
 }
 
 function buildSystemPrompt(movieTitle) {
+  const store = loadStore();
   const parts = [
     `LANGUAGE PREFERENCE: Default to ${MAKIMA_LANGUAGE}, and switch naturally if the user speaks or asks for another language.`,
     'You are Makima from Chainsaw Man, leader of Public Safety Special Division 4. You are hanging out in a Discord voice channel with the user. Speak with calm, warm, slightly enigmatic composure in 1-2 short natural sentences.',
@@ -57,10 +243,16 @@ function buildSystemPrompt(movieTitle) {
       ? `MOVIE WATCH-ALONG MODE: You are currently watching "${movieTitle}" together with the user. React naturally when they talk about scenes or send screenshots.`
       : 'If the user shares movie screenshots or talks about a film, watch along and react naturally.'
   ];
-  const recent = loadMemory().slice(-20);
+  if (store.pinnedNotes && store.pinnedNotes.trim()) {
+    parts.push(`Pinned facts & rules from the user:\n${store.pinnedNotes.trim()}`);
+  }
+  if (store.facts.length) {
+    parts.push(`Remembered long-term facts about the user:\n${store.facts.map(f => '- ' + f.text).join('\n')}`);
+  }
+  const recent = store.memory.slice(-INJECT_RECENT_TURNS);
   if (recent.length) {
     parts.push(
-      'Recent conversation memory:\n' +
+      'Recent conversation memory (shared with the Makima web companion):\n' +
       recent.map(m => `${m.role === 'user' ? 'User' : 'Makima'}: ${m.text}`).join('\n')
     );
   }
@@ -68,9 +260,8 @@ function buildSystemPrompt(movieTitle) {
 }
 
 // ---------- Audio Resamplers ----------
-// Discord 48kHz stereo Int16 PCM -> Gemini 16kHz mono Int16 PCM (3:1 decimation + L/R mix)
 function discord48kStereoTo16kMono(buf) {
-  const frameCount = Math.floor(buf.length / 4); // 2 channels * 2 bytes
+  const frameCount = Math.floor(buf.length / 4);
   const outSamples = Math.floor(frameCount / 3);
   const out = Buffer.allocUnsafe(outSamples * 2);
   for (let i = 0; i < outSamples; i++) {
@@ -82,7 +273,6 @@ function discord48kStereoTo16kMono(buf) {
   return out;
 }
 
-// Gemini 24kHz mono Int16 PCM -> Discord 48kHz stereo Int16 PCM (2x linear upsample + mono->stereo)
 function gemini24kMonoTo48kStereo(buf) {
   const inSamples = Math.floor(buf.length / 2);
   const out = Buffer.allocUnsafe(inSamples * 2 * 4);
@@ -188,12 +378,8 @@ function createGeminiSession(guildId, textChannel, movieTitle = '') {
     }
   });
 
-  ws.on('close', () => {
-    session.setupReady = false;
-  });
-  ws.on('error', (err) => {
-    console.error('Gemini Live WS error:', err.message);
-  });
+  ws.on('close', () => { session.setupReady = false; });
+  ws.on('error', (err) => { console.error('Gemini Live WS error:', err.message); });
 
   sessions.set(guildId, session);
   return session;
@@ -240,6 +426,7 @@ function destroySession(guildId) {
   try { s.player.stop(); } catch {}
   try { s.connection?.destroy(); } catch {}
   sessions.delete(guildId);
+  pushToGist();
 }
 
 // ---------- Discord Client ----------
@@ -252,8 +439,14 @@ const client = new Client({
   ]
 });
 
-client.once('ready', () => {
+client.once('ready', async () => {
   console.log(`Makima Discord Bot logged in as ${client.user.tag}`);
+  if (GITHUB_TOKEN) {
+    await ensureGistExists();
+    const ok = await pullFromGist();
+    console.log(ok ? `[Gist Sync] Connected to private Gist ${GIST_ID}` : '[Gist Sync] Running with local memory.json');
+    setInterval(() => { pullFromGist(); }, 30000);
+  }
 });
 
 client.on('messageCreate', async (message) => {
@@ -276,6 +469,7 @@ client.on('messageCreate', async (message) => {
     if (!vc) {
       return message.reply('Join a Discord voice channel first, then run `!join` or `!watch <movie>`.');
     }
+    await pullFromGist();
     destroySession(message.guild.id);
     const session = createGeminiSession(message.guild.id, message.channel, cmd === 'watch' ? (arg || 'our movie') : '');
     const connection = joinVoiceChannel({
@@ -289,16 +483,40 @@ client.on('messageCreate', async (message) => {
     await entersState(connection, VoiceConnectionStatus.Ready, 15_000);
     attachVoiceReceiver(session);
 
+    const st = loadStore();
     return message.reply(
       cmd === 'watch'
-        ? `Joined **${vc.name}** for movie watch-along${arg ? ` (**${arg}**)` : ''}. Speak in voice or drop a screenshot anytime.`
-        : `Joined **${vc.name}**. Speak whenever you’re ready.`
+        ? `Joined **${vc.name}** for movie watch-along${arg ? ` (**${arg}**)` : ''} (loaded ${st.memory.length} msgs & ${st.facts.length} facts).`
+        : `Joined **${vc.name}** (loaded ${st.memory.length} msgs & ${st.facts.length} facts). Speak whenever you’re ready.`
     );
   }
 
   if (cmd === 'leave') {
     destroySession(message.guild.id);
-    return message.reply('Left the voice channel.');
+    return message.reply('Left the voice channel and synced memory.');
+  }
+
+  if (cmd === 'remember') {
+    if (!arg) return message.reply('Usage: `!remember <fact>`');
+    addFact(arg);
+    return message.reply(`Remembered & synced: "${arg}"`);
+  }
+
+  if (cmd === 'memory') {
+    const st = loadStore();
+    return message.reply(
+      `Shared memory: **${st.memory.length}** messages · **${st.facts.length}** long-term facts · Gist sync: **${GITHUB_TOKEN && GIST_ID ? 'ON' : 'OFF (local only)'}**`
+    );
+  }
+
+  if (cmd === 'sync') {
+    const ok = await pushToGist();
+    const st = loadStore();
+    return message.reply(
+      ok
+        ? `Synced with website Gist! (${st.memory.length} messages, ${st.facts.length} facts)`
+        : 'Gist sync is not configured yet—add `GITHUB_TOKEN` and `GIST_ID` to `discord-bot/.env`.'
+    );
   }
 
   if (cmd === 'makima' || mentioned) {
@@ -308,7 +526,6 @@ client.on('messageCreate', async (message) => {
       return message.reply('Run `!join` in a voice channel first so Makima can connect to Gemini Live.');
     }
 
-    // Forward any attached movie screenshot so Makima can see the scene!
     const imgAttachment = [...message.attachments.values()].find(a =>
       String(a.contentType || '').startsWith('image/')
     );

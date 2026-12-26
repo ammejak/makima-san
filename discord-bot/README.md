@@ -1,32 +1,41 @@
-# Makima Discord Voice & Movie Watch-Along Bot
+# Makima Discord Voice & Movie Watch-Along Bot (with Shared Web Memory)
 
-Let Makima join your Discord voice channel, talk with you in real time via Gemini Live, remember conversations in `memory.json`, and watch movies with you.
+Let Makima join your Discord voice channel, talk with you in real time via Gemini Live, watch movies with you, and **share memory simultaneously with the [Makima Website](https://ammejak.github.io/makima-companion/?outfit=maid)** via a Private GitHub Gist.
 
-> **Tip:** Want Makima to see your live Discord screen or movie player in real time (1 fps video)? Use the **🖥 Share Screen** button right inside the [Makima Web App](https://ammejak.github.io/makima-companion/?outfit=maid)!
+## 1. Create the Discord Bot (3 minutes)
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application** → name it `Makima`.
+2. Go to **Bot** → enable **Message Content Intent** → click **Reset Token** and copy your **Bot Token**.
+3. Go to **OAuth2 → URL Generator**:
+   - Scopes: `bot`
+   - Bot Permissions: **Send Messages**, **Read Message History**, **Connect**, **Speak**
+   - Open the generated invite URL to add Makima to your Discord server.
 
-## Setup (5 minutes)
+## 2. Enable Shared Memory Sync (Web ↔ Discord Bot)
+1. Go to [GitHub Personal Access Tokens](https://github.com/settings/tokens) → generate a token with **Gist** permission only.
+2. In the **Makima Website** → **⚙ Settings** → **Shared Memory Sync**:
+   - Paste your **GitHub Token** and click **Create Private Gist**.
+   - Copy the generated **Private Gist ID** and click **Save**.
+3. Paste the same `GITHUB_TOKEN` and `GIST_ID` into `discord-bot/.env`.
 
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application** → **Bot**.
-2. Under **Privileged Gateway Intents**, enable **Message Content Intent**.
-3. Copy your **Bot Token**.
-4. Under **OAuth2 → URL Generator**, select `bot` scope and permissions: **Send Messages**, **Read Message History**, **Connect**, **Speak** — open the generated link to invite Makima to your server.
-5. Configure environment variables:
-   ```bash
-   cd discord-bot
-   cp .env.example .env
-   # Edit .env and paste DISCORD_TOKEN and GEMINI_API_KEY
-   ```
-6. Install & start (Node.js 20+):
-   ```bash
-   npm install
-   npm start
-   ```
+Now anything you say on Discord or on the website automatically syncs every 30 seconds and after every turn!
+
+## 3. Run the Bot (Node.js 20+)
+```bash
+cd discord-bot
+cp .env.example .env
+# Edit .env with DISCORD_TOKEN, GEMINI_API_KEY, GITHUB_TOKEN, and GIST_ID
+npm install
+npm start
+```
 
 ## Commands
 
 | Command | Action |
 |---|---|
-| `!join` | Makima joins your current Discord voice channel and starts listening |
-| `!watch <movie name>` | Joins voice in Movie Watch-Along mode |
-| `!makima <message>` | Chat with Makima (you can also attach a movie screenshot!) |
-| `!leave` | Disconnect Makima from the voice channel |
+| `!join` | Makima joins your current Discord voice channel (syncs latest web memory first) |
+| `!watch <movie>` | Joins voice in Movie Watch-Along mode |
+| `!makima <msg>` | Chat or attach a movie screenshot so Makima can see the scene |
+| `!remember <fact>` | Save a long-term fact that syncs straight to the website |
+| `!memory` | Show synced message & fact counts |
+| `!sync` | Force immediate sync with the website's GitHub Gist |
+| `!leave` | Leave voice channel and push latest memory to Gist |
