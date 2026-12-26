@@ -467,14 +467,17 @@ async function replyViaGeminiText(promptText, imgAttachment) {
 }
 
 // ---------- Discord Client ----------
+const intents = [
+  GatewayIntentBits.Guilds,
+  GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.DirectMessages,
+  GatewayIntentBits.GuildVoiceStates
+];
+if (process.env.ENABLE_MESSAGE_CONTENT === '1') {
+  intents.push(GatewayIntentBits.MessageContent);
+}
 const client = new Client({
-  intents: [
-    GatewayIntentBits.Guilds,
-    GatewayIntentBits.GuildMessages,
-    GatewayIntentBits.DirectMessages,
-    GatewayIntentBits.MessageContent,
-    GatewayIntentBits.GuildVoiceStates
-  ],
+  intents,
   partials: [Partials.Channel]
 });
 
