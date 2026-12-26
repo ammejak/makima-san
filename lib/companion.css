@@ -313,3 +313,49 @@ body.gc-clean.gc-speaking #stage.checker {
 }
 #gcSave { background: linear-gradient(135deg, #ec4879, #b92352); color: #fff; }
 #gcClose { background: rgba(255,255,255,0.12); color: #fff; }
+
+.gc-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.gc-mem-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.gc-mem-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: rgba(244, 242, 248, 0.9);
+}
+#gcMemCount { font-weight: 500; color: rgba(244, 242, 248, 0.62); }
+.gc-mem-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gc-mem-btns button {
+  flex: 1;
+  min-width: 90px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gc-mem-btns button:hover { background: rgba(255, 255, 255, 0.15); }
+.gc-mem-btns button.danger {
+  flex: 0 0 auto;
+  color: #fca5a5;
+  border-color: rgba(248, 113, 113, 0.35);
+}
