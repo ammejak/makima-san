@@ -9,6 +9,90 @@ const { spawn, execFile } = require('child_process');
 
 const PORT = Number(process.env.MAKIMA_BRIDGE_PORT) || 8787;
 const MCP_CONFIG_PATH = path.join(__dirname, 'mcp_servers.json');
+const LOCAL_MEM_PATH = path.join(__dirname, 'local_memory.json');
+
+// ---------- Local AI Stack Discovery & Windows Offline WAV TTS ----------
+async function probeJson(url, timeoutMs = 1200) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const r = await fetch(url, { signal: ac.signal });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function getLocalStackStatus() {
+  const [ollamaTags, lmModels] = await Promise.all([
+    probeJson('http://127.0.0.1:11434/api/tags'),
+    probeJson('http://127.0.0.1:1234/v1/models')
+  ]);
+  return {
+    ok: true,
+    ollama: {
+      running: !!ollamaTags,
+      models: Array.isArray(ollamaTags?.models) ? ollamaTags.models.map(m => m.name) : []
+    },
+    lmstudio: {
+      running: !!lmModels,
+      models: Array.isArray(lmModels?.data) ? lmModels.data.map(m => m.id) : []
+    },
+    windowsTts: process.platform === 'win32'
+  };
+}
+
+function synthesizeWindowsWav(text, voiceHint = '') {
+  return new Promise((resolve, reject) => {
+    const clean = String(text || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 600);
+    if (!clean) return reject(new Error('Empty text'));
+    const tmpWav = path.join(os.tmpdir(), `makima_tts_${Date.now()}_${Math.random().toString(36).slice(2)}.wav`);
+    const psScript = `
+Add-Type -AssemblyName System.Speech
+$s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$hint = $env:MAKIMA_TTS_VOICE
+if ($hint) {
+  $v = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Name -like "*$hint*" } | Select-Object -First 1
+  if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }
+} else {
+  $f = $s.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Gender -eq 'Female' } | Select-Object -First 1
+  if ($f) { $s.SelectVoice($f.VoiceInfo.Name) }
+}
+$s.Rate = 0
+$s.SetOutputToWaveFile($env:MAKIMA_TTS_OUT)
+$s.Speak($env:MAKIMA_TTS_TEXT)
+$s.Dispose()
+`;
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-Command', psScript],
+      {
+        timeout: 15000,
+        env: Object.assign({}, process.env, {
+          MAKIMA_TTS_TEXT: clean,
+          MAKIMA_TTS_VOICE: String(voiceHint || '').trim(),
+          MAKIMA_TTS_OUT: tmpWav
+        })
+      },
+      (err) => {
+        if (err) {
+          try { fs.unlinkSync(tmpWav); } catch {}
+          return reject(err);
+        }
+        try {
+          const buf = fs.readFileSync(tmpWav);
+          fs.unlinkSync(tmpWav);
+          resolve(buf);
+        } catch (readErr) {
+          reject(readErr);
+        }
+      }
+    );
+  });
+}
 
 // ---------- Built-in External Tools ----------
 const BUILTIN_TOOLS = [
@@ -259,6 +343,37 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
 
   try {
+    if (req.method === 'GET' && urlObj.pathname === '/local/status') {
+      return sendJson(res, 200, await getLocalStackStatus());
+    }
+
+    if (req.method === 'POST' && urlObj.pathname === '/tts/windows') {
+      if (process.platform !== 'win32') return sendJson(res, 400, { ok: false, error: 'Windows TTS only available on Windows' });
+      const { text, voice } = await readJsonBody(req);
+      const wav = await synthesizeWindowsWav(text, voice);
+      res.writeHead(200, {
+        'Content-Type': 'audio/wav',
+        'Content-Length': wav.length,
+        'Access-Control-Allow-Origin': '*'
+      });
+      return res.end(wav);
+    }
+
+    if (req.method === 'GET' && urlObj.pathname === '/memory') {
+      try {
+        const raw = fs.existsSync(LOCAL_MEM_PATH) ? JSON.parse(fs.readFileSync(LOCAL_MEM_PATH, 'utf8')) : { version: 2, facts: [], memory: [] };
+        return sendJson(res, 200, { ok: true, data: raw });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: err.message });
+      }
+    }
+
+    if (req.method === 'POST' && urlObj.pathname === '/memory') {
+      const body = await readJsonBody(req);
+      fs.writeFileSync(LOCAL_MEM_PATH, JSON.stringify(body, null, 2), 'utf8');
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (req.method === 'GET' && urlObj.pathname === '/health') {
       return sendJson(res, 200, {
         ok: true,

@@ -6,6 +6,8 @@ if not exist "%CSC%" (
   echo C# compiler not found at %CSC%
   exit /b 1
 )
-"%CSC%" /nologo /target:winexe /optimize+ /out:MakimaCompanion.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll MakimaLauncher.cs
+set "ICON_FLAG="
+if exist "makima.ico" set "ICON_FLAG=/win32icon:makima.ico"
+"%CSC%" /nologo /target:winexe /optimize+ %ICON_FLAG% /out:MakimaCompanion.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll MakimaLauncher.cs
 if errorlevel 1 exit /b 1
 echo Built MakimaCompanion.exe successfully!
