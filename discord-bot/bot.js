@@ -20,6 +20,7 @@ const {
 const DISCORD_TOKEN = (process.env.DISCORD_TOKEN || '').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_MODEL = process.env.GEMINI_LIVE_MODEL || 'models/gemini-2.5-flash-native-audio-preview-12-2025';
+const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite').replace(/^models\//, '');
 const MAKIMA_LANGUAGE = process.env.MAKIMA_LANGUAGE || 'English';
 const MAKIMA_VOICE = process.env.MAKIMA_VOICE || 'Aoede';
 const PREFIX = process.env.COMMAND_PREFIX || '!';
@@ -447,17 +448,29 @@ async function replyViaGeminiText(promptText, imgAttachment) {
   }
   parts.push({ text: promptText || 'What do you think of this?' });
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
-  const r = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: buildSystemPrompt('') }] },
-      contents: [{ role: 'user', parts }]
-    })
-  });
-  if (!r.ok) throw new Error(`Gemini HTTP ${r.status}`);
-  const data = await r.json();
+  const fallbackModels = [...new Set([GEMINI_TEXT_MODEL, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'])];
+  let data = null;
+  let lastStatus = 0;
+  for (const modelName of fallbackModels) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: buildSystemPrompt('') }] },
+        contents: [{ role: 'user', parts }]
+      })
+    });
+    if (r.ok) {
+      data = await r.json();
+      break;
+    }
+    lastStatus = r.status;
+    if (r.status !== 404 && r.status !== 503 && r.status !== 429) {
+      throw new Error(`Gemini HTTP ${r.status}`);
+    }
+  }
+  if (!data) throw new Error(`Gemini HTTP ${lastStatus}`);
   const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
   if (reply) {
     appendMemory('user', promptText || '[shared image]');
@@ -481,7 +494,7 @@ const client = new Client({
   partials: [Partials.Channel]
 });
 
-client.once('ready', async () => {
+client.once('clientReady', async () => {
   console.log(`Makima Discord Bot logged in as ${client.user.tag}`);
   if (GITHUB_TOKEN) {
     await ensureGistExists();
