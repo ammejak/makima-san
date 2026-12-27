@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>beras-tts · Ultra-Tiny Bahasa Melayu TTS</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #12090e; color: #fff6e9; padding: 24px; }
+  .wrap { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  h1 { margin: 0; color: #ffcf92; font-family: Georgia, serif; }
+  .sub { margin: 4px 0 0; color: rgba(255,240,222,0.7); font-size: 14px; }
+  .card { background: rgba(28,16,24,0.88); border: 1px solid rgba(255,228,190,0.22); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 92px; border-radius: 12px; border: 1px solid rgba(255,228,190,0.25); background: rgba(255,255,255,0.06); color: #fff6e9; padding: 12px; font-size: 15px; font-family: inherit; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button, .file-btn { appearance: none; border: 1px solid rgba(255,212,152,0.45); background: #c9384a; color: #fff; padding: 9px 16px; border-radius: 999px; font-weight: 600; font-size: 13px; cursor: pointer; }
+  button.sec, .file-btn { background: rgba(255,255,255,0.08); color: #ffcf92; }
+  pre { margin: 0; padding: 12px; border-radius: 10px; background: rgba(0,0,0,0.35); color: #fde68a; overflow-x: auto; font-size: 13px; white-space: pre-wrap; }
+  .lbl { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,240,222,0.62); }
+  #status { font-size: 13px; color: #86efac; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>beras-tts · Bahasa Melayu</h1>
+    <p class="sub">Malay counterpart to <code>kome-tts</code> — 10 KB zero-dependency Malay G2P + ~30 KB Looped-CNN 24 kHz DSP TTS.</p>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Teks Bahasa Melayu</div>
+    <textarea id="txt">Selamat pagi! Harga nasi lemak ini RM 12.50 sahaja. Saya suka menyanyi dengan kawan-kawan di KL.</textarea>
+    <div class="row">
+      <button id="btnSpeakBrowser" type="button">▶ Sebut (Browser Malay Voice)</button>
+      <label class="file-btn">Load Trained <code>.brs1</code> Model<input id="fileModel" type="file" accept=".brs1,.bin" hidden></label>
+      <button id="btnSpeakModel" type="button" class="sec" disabled>▶ Synthesize (beras-tts 24kHz)</button>
+      <button id="btnDownloadWav" type="button" class="sec" disabled>⬇ Download WAV</button>
+    </div>
+    <div id="status">Malay G2P ready. Load a trained .brs1 model or click Sebut for instant Malay voice.</div>
+  </div>
+
+  <div class="card">
+    <div class="lbl">Normalized Text</div>
+    <pre id="outNorm"></pre>
+    <div class="lbl">IPA Phonemes (40-symbol Malay Vocab)</div>
+    <pre id="outIpa"></pre>
+    <div class="lbl">Zero-Training kome-tts Katakana Mapping</div>
+    <pre id="outKana"></pre>
+  </div>
+</div>
+
+<script src="g2p_ms.js"></script>
+<script src="runtime/beras.js"></script>
+<script>
+  const txtEl = document.getElementById('txt');
+  const outNorm = document.getElementById('outNorm');
+  const outIpa = document.getElementById('outIpa');
+  const outKana = document.getElementById('outKana');
+  const statusEl = document.getElementById('status');
+  const btnSpeakModel = document.getElementById('btnSpeakModel');
+  const btnDownloadWav = document.getElementById('btnDownloadWav');
+
+  let engine = null;
+  let lastWav = null;
+
+  function updateG2P() {
+    const enc = window.BerasG2P.encode(txtEl.value);
+    outNorm.textContent = enc.normalized;
+    outIpa.textContent = enc.phonemes.join(' ');
+    outKana.textContent = window.BerasG2P.toKomeKana(txtEl.value);
+  }
+  txtEl.addEventListener('input', updateG2P);
+  updateG2P();
+
+  document.getElementById('btnSpeakBrowser').addEventListener('click', () => {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(window.BerasG2P.normalizeText(txtEl.value));
+    u.lang = 'ms-MY';
+    const voices = window.speechSynthesis.getVoices();
+    const msVoice = voices.find(v => /^ms\b/i.test(v.lang)) || voices.find(v => /^id\b/i.test(v.lang));
+    if (msVoice) u.voice = msVoice;
+    window.speechSynthesis.speak(u);
+    statusEl.textContent = msVoice ? `Speaking with ${msVoice.name} (${msVoice.lang})` : 'Speaking with default ms-MY voice';
+  });
+
+  document.getElementById('fileModel').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const buf = await file.arrayBuffer();
+      engine = window.BerasTTS.createEngine(buf);
+      btnSpeakModel.disabled = false;
+      statusEl.textContent = `Loaded ${file.name} (${(buf.byteLength / 1024).toFixed(1)} KB, d=${engine.header.cfg.d})`;
+    } catch (err) {
+      statusEl.textContent = `Failed to load model: ${err.message}`;
+    }
+  });
+
+  btnSpeakModel.addEventListener('click', async () => {
+    if (!engine) return;
+    const t0 = performance.now();
+    const res = engine.speak(txtEl.value);
+    const ms = (performance.now() - t0).toFixed(1);
+    lastWav = window.BerasTTS.encodeWav(res.pcm);
+    btnDownloadWav.disabled = false;
+    statusEl.textContent = `Synthesized ${(res.pcm.length / 24000).toFixed(2)}s audio in ${ms} ms`;
+
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ab = ctx.createBuffer(1, res.pcm.length, 24000);
+    ab.copyToChannel(res.pcm, 0);
+    const src = ctx.createBufferSource();
+    src.buffer = ab;
+    src.connect(ctx.destination);
+    src.start();
+  });
+
+  btnDownloadWav.addEventListener('click', () => {
+    if (!lastWav) return;
+    const blob = new Blob([lastWav], { type: 'audio/wav' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'beras-ms.wav';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  });
+</script>
+</body>
+</html>
