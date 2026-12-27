@@ -1,0 +1,29 @@
+# Secrets & environment files (never commit!)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Personal memory, profiles & MCP server configs
+memory.json
+**/memory.json
+local_memory.json
+**/local_memory.json
+mcp_servers.json
+**/mcp_servers.json
+
+# Private keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Dependencies, build artifacts & logs
+node_modules/
+**/node_modules/
+*.exe
+*.log
+.DS_Store
+Thumbs.db
