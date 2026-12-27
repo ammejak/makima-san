@@ -4,6 +4,15 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.1] — 2026-12-27
+
+### Added & Changed
+- **Eris Voice Default:** Added **`Eris (Default)`** and **`Fola (Live 1 Default)`** to **⚙️ Makima-san Settings → Voice** (`lib/gemini-companion.js`) and set `MAKIMA_VOICE=Eris` as the default in `discord-bot/bot.js` and `discord-bot/.env.example`.
+- **Gemini Live 1 & Gemini 4 Live:** Upgraded the default Live API model from legacy `2.5` to **`models/gemini-live-1`** (stable, 70+ languages, 2,000+ preset voices) and added **`models/gemini-4-live`** across both the Web App and Discord Bot.
+- **Automated Release Packaging:** Added `.github/workflows/release.yml` to automatically compile `MakimaSan-<tag>.exe`, package `Makima-san-Windows-<tag>.zip` and `Makima-san-Discord-Bot-<tag>.zip`, and publish release notes from `CHANGELOG.md` on every `v*` tag.
+
+---
+
 ## [v1.2.0] — 2026-12-27
 
 ### Added
