@@ -46,6 +46,7 @@ Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVI
 | **OBS Broadcast Overlay** | Dedicated transparent broadcast mode (`?overlay=1` or `⋯` → `📺 OBS Overlay`) featuring typewriter subtitles, a color-coded emotion dot, live status badge, and left-edge audio voice bars. |
 | **VTuber & Desktop Pet** | Transparent always-on-top Electron Desktop Pet (`desktop-pet/`), Twitch/Stream Chat, Multi-Character & Group Chat (`lib/vtuber-suite.js`), and external MCP stdio server tools (`local-bridge/bridge.js`). |
 | **External WebSocket Bridge** | Optional WebSocket bridge (`lib/airi-bridge.js`) to connect your 2.5D stage to an external agent server (`ws://localhost:6121/ws`). |
+| **Smart Memory (RAG & LoRA)** | Client-side semantic memory retrieval (`lib/smart-memory.js`) injects only the top relevant past turns & facts per message (flat token cost), plus 1-click **Export LoRA `.jsonl`** and a free Colab QLoRA kit ([`lora-train/`](lora-train/README.md)) to bake memories into local Ollama models. |
 | **Discord Bot & Gist Sync** | Joins Discord voice channels for live talk & movie watch-alongs, responds to DMs and `@mentions`, registers `/me`, `/remind`, and `/makima` slash commands, and syncs memory bidirectionally with the web app via a private GitHub Gist (with `OWNER_USER_ID` privacy isolation). |
 
 ---
