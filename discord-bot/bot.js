@@ -19,10 +19,10 @@ const {
 
 const DISCORD_TOKEN = (process.env.DISCORD_TOKEN || '').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
-const GEMINI_MODEL = process.env.GEMINI_LIVE_MODEL || 'models/gemini-2.5-flash-native-audio-preview-12-2025';
+const GEMINI_MODEL = process.env.GEMINI_LIVE_MODEL || 'models/gemini-live-1';
 const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite').replace(/^models\//, '');
 const MAKIMA_LANGUAGE = process.env.MAKIMA_LANGUAGE || 'English';
-const MAKIMA_VOICE = process.env.MAKIMA_VOICE || 'Aoede';
+const MAKIMA_VOICE = process.env.MAKIMA_VOICE || 'Eris';
 const PREFIX = process.env.COMMAND_PREFIX || '!';
 
 // Optional Private GitHub Gist sync (shares memory & settings simultaneously with the website!)
