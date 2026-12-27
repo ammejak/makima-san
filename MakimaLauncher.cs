@@ -239,7 +239,7 @@ namespace MakimaCompanionApp
             };
             Label sub = new Label
             {
-                Text = "Online PWA · Built-in Server · AIRI / Beras-TTS · MCP Bridge · Discord Bot · Desktop Pet",
+                Text = "Online PWA · Built-in Server · Multi-LLM / Beras-TTS · MCP Bridge · Discord Bot · Desktop Pet",
                 Font = new Font("Segoe UI", 8.6f),
                 ForeColor = muted,
                 AutoSize = true,

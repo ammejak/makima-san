@@ -45,13 +45,13 @@ Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVI
 | **OBS Broadcast Overlay** | Dedicated transparent broadcast mode (`?overlay=1` or `⋯` → `📺 OBS Overlay`) featuring typewriter subtitles, a color-coded emotion dot, live status badge, and left-edge audio voice bars. |
 | **VTuber & Desktop Pet** | Transparent always-on-top Electron Desktop Pet (`desktop-pet/`), Twitch/Stream Chat, Multi-Character & Group Chat (`lib/vtuber-suite.js`), and external MCP stdio server tools (`local-bridge/bridge.js`). |
 | **Project AIRI Bridge** | Native `@proj-airi/server-sdk` WebSocket bridge (`lib/airi-bridge.js`) to connect your 2.5D stage to a local `moeru-ai/airi` server (`ws://localhost:6121/ws`). |
-| **Discord Bot & Gist Sync** | Joins Discord voice channels for live talk & movie watch-alongs, responds to DMs and `@mentions`, registers `/me`, `/remind`, and `/miyo` slash commands, and syncs memory bidirectionally with the web app via a private GitHub Gist. |
+| **Discord Bot & Gist Sync** | Joins Discord voice channels for live talk & movie watch-alongs, responds to DMs and `@mentions`, registers `/me`, `/remind`, and `/makima` slash commands, and syncs memory bidirectionally with the web app via a private GitHub Gist. |
 
 ---
 
 ## Every Feature Toggleable in Settings
 
-Open **⚙️ Settings → All Feature Toggles** (or use `/miyo toggle` on Discord) to tick or untick **any** subsystem cleanly:
+Open **⚙️ Settings → All Feature Toggles** (or use `/makima toggle` on Discord) to tick or untick **any** subsystem cleanly:
 
 | Category | Toggleable Features |
 | :--- | :--- |
@@ -71,10 +71,10 @@ Open **⚙️ Settings → All Feature Toggles** (or use `/miyo toggle` on Disco
 | `/me privacy` | Everyone | Opt out of DMs (`opt_out_dm`) or proactive check-ins (`opt_out_proactive`) |
 | `/remind add <in> <text>` | Everyone | Set a reminder (e.g. `15m`, `2h`, `1d`) synced with the Web app |
 | `/remind list` / `clear` | Everyone | View or clear your pending reminders |
-| `/miyo talkativeness <mode>` | Admin / Owner | Set channel ceiling: `off` \| `mention-only` \| `quiet` \| `normal` \| `lively` |
-| `/miyo toggle <feature> <on/off>` | Admin / Owner | Live-toggle Mind Loop, Profiles, Reminders, OBS Overlay, or Slash Commands |
-| `/miyo stop` / `/miyo resume` | Admin / Owner | **Emergency Stop** (leaves voice, silences autonomous actions) / Resume |
-| `/miyo status` | Everyone | Show active flags, memory counts, and Gist sync status |
+| `/makima talkativeness <mode>` | Admin / Owner | Set channel ceiling: `off` \| `mention-only` \| `quiet` \| `normal` \| `lively` |
+| `/makima toggle <feature> <on/off>` | Admin / Owner | Live-toggle Mind Loop, Profiles, Reminders, OBS Overlay, or Slash Commands |
+| `/makima stop` / `/makima resume` | Admin / Owner | **Emergency Stop** (leaves voice, silences autonomous actions) / Resume |
+| `/makima status` | Everyone | Show active flags, memory counts, and Gist sync status |
 | `!join` / `!watch <movie>` / `!leave` | Server Voice | Join/leave voice channel for Gemini Live voice chat or movie watch-along |
 | `!remember <fact>` / `!memory` / `!sync` | Server / DM | Save a fact, inspect memory stats, or force GitHub Gist sync |
 
@@ -85,7 +85,7 @@ Open **⚙️ Settings → All Feature Toggles** (or use `/miyo toggle` on Disco
 Makima-san is hardened for safe local and public use:
 - **Strict CORS & SSRF Protection (`local-bridge/bridge.js`):** Replaces wildcard `*` CORS with an explicit origin allowlist (`localhost`/`127.0.0.1`, `https://ammejak.github.io`, or `MAKIMA_ALLOWED_ORIGIN`); blocks private, loopback, and cloud metadata IPs (`169.254.169.254`, `10.0.0.0/8`, `192.168.0.0/16`, etc.) in `fetch_url`; restricts `/proxy` to allowlisted local & cloud AI/TTS hosts.
 - **Secret-Safe Embedded HTTP Server (`MakimaLauncher.cs`):** Enforces strict root directory prefix checks and blocks serving dotfiles (`.env`, `.git`), backend folders (`discord-bot/`, `local-bridge/`, `desktop-pet/`), memory files (`memory.json`), and scripts/binaries over HTTP (`403 Forbidden` + `X-Content-Type-Options: nosniff`).
-- **Discord Authorization & Mention Safety (`discord-bot/bot.js`):** Restricts `/miyo` admin controls to `Administrator` / `ManageGuild` or `OWNER_USER_ID`, and enforces `allowedMentions: { parse: ['users'] }` so LLM outputs can never ping `@everyone` or `@here`.
+- **Discord Authorization & Mention Safety (`discord-bot/bot.js`):** Restricts `/makima` admin controls to `Administrator` / `ManageGuild` or `OWNER_USER_ID`, and enforces `allowedMentions: { parse: ['users'] }` so LLM outputs can never ping `@everyone` or `@here`.
 - **Sandboxed Desktop Pet (`desktop-pet/main.js`):** Runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, origin-scoped media permissions, and locked navigation.
 
 ---
@@ -151,7 +151,7 @@ Open [`beras-tts/demo.html`](beras-tts/demo.html) or select **Beras-TTS** inside
 | **[Anime2.5DRig](https://852wa.com/)** (`hakoniwa`) | Core 2.5D WebGL PSD auto-rigging, mesh deformation, hair physics, and OBS tracking engine (`lib/app.js`, `lib/rigger.js`, `lib/deformer.js`, `lib/renderer.js`, `obs_server.py`). Original copyright preserved in [`LICENSE`](LICENSE). | **MIT License** |
 | **[moeru-ai/airi](https://github.com/moeru-ai/airi)** | `@proj-airi/server-sdk` WebSocket bridge protocol (`lib/airi-bridge.js`) and standalone Multi-LLM / emotion-tag / TTS studio design (`lib/airi-standalone.js`). | **MIT License** |
 | **[satoru-net/kome-tts](https://github.com/satoru-net/kome-tts)** | Architectural inspiration for [`beras-tts`](beras-tts/README.md) (ultra-tiny looped-CNN + pure-DSP vocoder adapted for Bahasa Melayu). | **Apache License 2.0** |
-| **[owenliu0924/Miyoria](https://github.com/owenliu0924/Miyoria)** | Conceptual inspiration for the autonomous mind loop, per-user profiles & affinity, reminders, `/me` & `/miyo` slash commands, talkativeness ceilings, emergency stop, and OBS broadcast overlay (independently implemented in JS/Node). | **All Rights Reserved** *(no code copied)* |
+| **[owenliu0924/Miyoria](https://github.com/owenliu0924/Miyoria)** | Conceptual inspiration for the autonomous mind loop, per-user profiles & affinity, reminders, `/me` & `/makima` slash commands, talkativeness ceilings, emergency stop, and OBS broadcast overlay (independently implemented in JS/Node). | **All Rights Reserved** *(no code copied)* |
 | **[ag-psd](https://github.com/Agamnentzar/ag-psd)** | Browser-side PSD file parsing (`lib/ag-psd.min.js`). | **MIT License** |
 
 ### License
