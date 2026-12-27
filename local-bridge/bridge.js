@@ -1,0 +1,347 @@
+/* Makima Local Bridge — External MCP Tool Server, Built-in PC Tools, CORS Proxy (Ollama/TTS) & Stream Chat SSE
+ * Zero npm dependencies (Node.js 20+ built-ins only). Runs on http://127.0.0.1:8787
+ */
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawn, execFile } = require('child_process');
+
+const PORT = Number(process.env.MAKIMA_BRIDGE_PORT) || 8787;
+const MCP_CONFIG_PATH = path.join(__dirname, 'mcp_servers.json');
+
+// ---------- Built-in External Tools ----------
+const BUILTIN_TOOLS = [
+  {
+    name: 'web_search',
+    description: 'Search the web using DuckDuckGo and return concise snippets.',
+    source: 'builtin',
+    parameters: {
+      type: 'OBJECT',
+      properties: { query: { type: 'STRING', description: 'Search query' } },
+      required: ['query']
+    }
+  },
+  {
+    name: 'fetch_url',
+    description: 'Fetch a web page URL and return its readable plain text.',
+    source: 'builtin',
+    parameters: {
+      type: 'OBJECT',
+      properties: { url: { type: 'STRING', description: 'HTTP/HTTPS URL to read' } },
+      required: ['url']
+    }
+  },
+  {
+    name: 'get_clipboard',
+    description: 'Read the user’s current Windows clipboard text.',
+    source: 'builtin',
+    parameters: { type: 'OBJECT', properties: {} }
+  },
+  {
+    name: 'get_system_info',
+    description: 'Get local PC info (OS, CPU, RAM, uptime, local time).',
+    source: 'builtin',
+    parameters: { type: 'OBJECT', properties: {} }
+  }
+];
+
+async function runBuiltinTool(name, args = {}) {
+  if (name === 'web_search') {
+    const q = String(args.query || '').trim();
+    if (!q) return { ok: false, error: 'Missing query' };
+    const r = await fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1&skip_disambig=1`);
+    const d = await r.json();
+    const snippets = [];
+    if (d.AbstractText) snippets.push(d.AbstractText);
+    if (d.Answer) snippets.push(d.Answer);
+    for (const topic of (d.RelatedTopics || []).slice(0, 5)) {
+      if (topic.Text) snippets.push(topic.Text);
+    }
+    return {
+      ok: true,
+      query: q,
+      heading: d.Heading || '',
+      results: snippets.length ? snippets : ['No instant summary found; try a more specific query.']
+    };
+  }
+
+  if (name === 'fetch_url') {
+    const u = String(args.url || '').trim();
+    if (!/^https?:\/\//i.test(u)) return { ok: false, error: 'Invalid URL' };
+    const r = await fetch(u, { headers: { 'User-Agent': 'MakimaCompanion/1.0' } });
+    const html = await r.text();
+    const text = html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 2400);
+    return { ok: true, status: r.status, text };
+  }
+
+  if (name === 'get_clipboard') {
+    return new Promise((resolve) => {
+      execFile('powershell.exe', ['-NoProfile', '-Command', 'Get-Clipboard -Raw'], { timeout: 3000 }, (err, stdout) => {
+        if (err) resolve({ ok: false, error: err.message });
+        else resolve({ ok: true, text: String(stdout || '').slice(0, 1500) });
+      });
+    });
+  }
+
+  if (name === 'get_system_info') {
+    return {
+      ok: true,
+      platform: `${os.type()} ${os.release()} (${os.arch()})`,
+      cpus: os.cpus().length,
+      freeMemGB: Number((os.freemem() / 1e9).toFixed(2)),
+      totalMemGB: Number((os.totalmem() / 1e9).toFixed(2)),
+      uptimeMin: Math.round(os.uptime() / 60),
+      localTime: new Date().toLocaleString()
+    };
+  }
+
+  return null;
+}
+
+// ---------- External MCP Stdio Server Client ----------
+class McpStdioClient {
+  constructor(name, cfg) {
+    this.name = name;
+    this.cfg = cfg;
+    this.proc = null;
+    this.buf = '';
+    this.nextId = 1;
+    this.pending = new Map();
+    this.tools = [];
+  }
+
+  async start() {
+    this.proc = spawn(this.cfg.command, this.cfg.args || [], {
+      env: Object.assign({}, process.env, this.cfg.env || {}),
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    this.proc.stdout.on('data', (chunk) => {
+      this.buf += chunk.toString('utf8');
+      let nl;
+      while ((nl = this.buf.indexOf('\n')) >= 0) {
+        const line = this.buf.slice(0, nl).trim();
+        this.buf = this.buf.slice(nl + 1);
+        if (!line) continue;
+        try {
+          const msg = JSON.parse(line);
+          if (msg.id != null && this.pending.has(msg.id)) {
+            const { resolve, reject } = this.pending.get(msg.id);
+            this.pending.delete(msg.id);
+            if (msg.error) reject(new Error(msg.error.message || 'MCP error'));
+            else resolve(msg.result);
+          }
+        } catch {}
+      }
+    });
+    this.proc.stderr.on('data', (d) => console.warn(`[MCP ${this.name}]`, d.toString().trim()));
+    this.proc.on('exit', () => { this.proc = null; });
+
+    await this.request('initialize', {
+      protocolVersion: '2024-11-05',
+      capabilities: {},
+      clientInfo: { name: 'makima-local-bridge', version: '1.0.0' }
+    });
+    this.notify('notifications/initialized', {});
+    const res = await this.request('tools/list', {});
+    this.tools = (res?.tools || []).map(t => ({
+      name: `mcp_${this.name}_${t.name}`.replace(/[^a-zA-Z0-9_]/g, '_'),
+      originalName: t.name,
+      server: this.name,
+      source: `mcp:${this.name}`,
+      description: t.description || `MCP tool ${t.name} from ${this.name}`,
+      parameters: t.inputSchema || { type: 'OBJECT', properties: {} }
+    }));
+    console.log(`[MCP] Connected "${this.name}" (${this.tools.length} tools)`);
+  }
+
+  notify(method, params) {
+    if (!this.proc?.stdin?.writable) return;
+    this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, params }) + '\n');
+  }
+
+  request(method, params) {
+    return new Promise((resolve, reject) => {
+      if (!this.proc?.stdin?.writable) return reject(new Error('MCP server not running'));
+      const id = this.nextId++;
+      this.pending.set(id, { resolve, reject });
+      this.proc.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
+      setTimeout(() => {
+        if (this.pending.has(id)) {
+          this.pending.delete(id);
+          reject(new Error(`MCP timeout: ${method}`));
+        }
+      }, 15000);
+    });
+  }
+
+  async callTool(originalName, args) {
+    return this.request('tools/call', { name: originalName, arguments: args || {} });
+  }
+}
+
+const mcpClients = new Map();
+
+async function loadMcpServers() {
+  if (!fs.existsSync(MCP_CONFIG_PATH)) return;
+  try {
+    const raw = JSON.parse(fs.readFileSync(MCP_CONFIG_PATH, 'utf8'));
+    const servers = raw.mcpServers || raw;
+    for (const [name, cfg] of Object.entries(servers)) {
+      if (!cfg?.command || cfg.disabled) continue;
+      const client = new McpStdioClient(name, cfg);
+      try {
+        await client.start();
+        mcpClients.set(name, client);
+      } catch (err) {
+        console.warn(`[MCP] Failed to start "${name}":`, err.message);
+      }
+    }
+  } catch (err) {
+    console.warn('[MCP] Could not parse mcp_servers.json:', err.message);
+  }
+}
+
+function getAllTools() {
+  const list = [...BUILTIN_TOOLS];
+  for (const c of mcpClients.values()) list.push(...c.tools);
+  return list;
+}
+
+// ---------- Stream Chat SSE Hub (YouTube / Bilibili / Custom Push) ----------
+const sseClients = new Set();
+
+function broadcastStreamEvent(evt) {
+  const payload = `data: ${JSON.stringify(evt)}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(payload); } catch { sseClients.delete(res); }
+  }
+}
+
+// ---------- HTTP Server ----------
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', c => { data += c; if (data.length > 5_000_000) req.destroy(); });
+    req.on('end', () => {
+      try { resolve(data ? JSON.parse(data) : {}); }
+      catch (e) { reject(e); }
+    });
+  });
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+  });
+  res.end(JSON.stringify(obj));
+}
+
+const server = http.createServer(async (req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+    });
+    return res.end();
+  }
+
+  const urlObj = new URL(req.url, `http://127.0.0.1:${PORT}`);
+
+  try {
+    if (req.method === 'GET' && urlObj.pathname === '/health') {
+      return sendJson(res, 200, {
+        ok: true,
+        port: PORT,
+        tools: getAllTools().map(t => ({ name: t.name, source: t.source, description: t.description })),
+        mcpServers: [...mcpClients.keys()]
+      });
+    }
+
+    if (req.method === 'GET' && urlObj.pathname === '/tools') {
+      return sendJson(res, 200, { ok: true, tools: getAllTools() });
+    }
+
+    if (req.method === 'POST' && urlObj.pathname === '/tools/call') {
+      const { name, args } = await readJsonBody(req);
+      const builtin = await runBuiltinTool(name, args);
+      if (builtin !== null) return sendJson(res, 200, builtin);
+
+      for (const client of mcpClients.values()) {
+        const match = client.tools.find(t => t.name === name || t.originalName === name);
+        if (match) {
+          const result = await client.callTool(match.originalName, args);
+          return sendJson(res, 200, { ok: true, server: client.name, result });
+        }
+      }
+      return sendJson(res, 404, { ok: false, error: `Unknown tool: ${name}` });
+    }
+
+    // CORS-free generic proxy for local Ollama / LM Studio / GPT-SoVITS / CosyVoice / Fish Audio / ElevenLabs
+    if (req.method === 'POST' && urlObj.pathname === '/proxy') {
+      const { targetUrl, method = 'POST', headers = {}, body } = await readJsonBody(req);
+      if (!/^https?:\/\//i.test(String(targetUrl || ''))) {
+        return sendJson(res, 400, { ok: false, error: 'Invalid targetUrl' });
+      }
+      const upstream = await fetch(targetUrl, {
+        method,
+        headers,
+        body: body != null ? (typeof body === 'string' ? body : JSON.stringify(body)) : undefined
+      });
+      const ct = upstream.headers.get('content-type') || 'application/octet-stream';
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.writeHead(upstream.status, {
+        'Content-Type': ct,
+        'Access-Control-Allow-Origin': '*'
+      });
+      return res.end(buf);
+    }
+
+    if (req.method === 'GET' && urlObj.pathname === '/stream/events') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive',
+        'Access-Control-Allow-Origin': '*'
+      });
+      res.write(`data: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
+      sseClients.add(res);
+      req.on('close', () => sseClients.delete(res));
+      return;
+    }
+
+    if (req.method === 'POST' && urlObj.pathname === '/stream/push') {
+      const body = await readJsonBody(req);
+      const evt = {
+        type: 'chat',
+        platform: String(body.platform || 'custom'),
+        user: String(body.user || 'Viewer'),
+        text: String(body.text || '').trim(),
+        ts: Date.now()
+      };
+      if (evt.text) broadcastStreamEvent(evt);
+      return sendJson(res, 200, { ok: true, delivered: sseClients.size });
+    }
+
+    sendJson(res, 404, { ok: false, error: 'Not found' });
+  } catch (err) {
+    sendJson(res, 500, { ok: false, error: String(err?.message || err) });
+  }
+});
+
+loadMcpServers().finally(() => {
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`Makima Local Bridge listening at http://127.0.0.1:${PORT}`);
+    console.log(`Built-in tools: ${BUILTIN_TOOLS.map(t => t.name).join(', ')}`);
+  });
+});

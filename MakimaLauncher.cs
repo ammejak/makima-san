@@ -14,14 +14,21 @@ namespace MakimaCompanionApp
         private readonly string _botDir;
         private readonly string _envPath;
         private readonly string _localServerScript;
+        private readonly string _bridgeScript;
+        private readonly string _petDir;
 
         private Process _botProc;
         private Process _webProc;
+        private Process _bridgeProc;
+        private Process _petProc;
 
         private Label _botStatusLbl;
         private Label _webStatusLbl;
+        private Label _bridgeStatusLbl;
         private Button _btnBotToggle;
         private Button _btnWebToggle;
+        private Button _btnBridgeToggle;
+        private Button _btnPetToggle;
         private TextBox _logBox;
         private NotifyIcon _trayIcon;
         private bool _forceClose = false;
@@ -32,10 +39,12 @@ namespace MakimaCompanionApp
             _botDir = Path.Combine(_baseDir, "discord-bot");
             _envPath = Path.Combine(_botDir, ".env");
             _localServerScript = Path.Combine(_baseDir, "start_local.ps1");
+            _bridgeScript = Path.Combine(_baseDir, "local-bridge", "bridge.js");
+            _petDir = Path.Combine(_baseDir, "desktop-pet");
 
             Text = "Makima Companion · Division 4 Launcher";
-            Size = new Size(640, 490);
-            MinimumSize = new Size(560, 420);
+            Size = new Size(650, 580);
+            MinimumSize = new Size(580, 500);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(20, 10, 16);
             ForeColor = Color.FromArgb(255, 244, 232);
@@ -121,7 +130,7 @@ namespace MakimaCompanionApp
             header.Controls.Add(sub);
 
             // Controls container
-            Panel controls = new Panel { Dock = DockStyle.Top, Height = 178, Padding = new Padding(18, 10, 18, 10) };
+            Panel controls = new Panel { Dock = DockStyle.Top, Height = 262, Padding = new Padding(18, 10, 18, 10) };
 
             // Card 1: Discord Bot
             Panel botCard = new Panel
@@ -190,6 +199,38 @@ namespace MakimaCompanionApp
 
             controls.Controls.Add(botCard);
             controls.Controls.Add(webCard);
+
+            // Card 3: MCP Tools Bridge & Transparent Desktop Pet
+            Panel petCard = new Panel
+            {
+                Location = new Point(18, 174),
+                Size = new Size(596, 72),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+                BackColor = cardBg,
+                Padding = new Padding(14, 10, 14, 10)
+            };
+            Label petTitle = new Label { Text = "MCP Tools Bridge & Desktop Pet", Font = new Font("Segoe UI Semibold", 10.5f), ForeColor = Color.White, AutoSize = true, Location = new Point(14, 12) };
+            _bridgeStatusLbl = new Label { Text = "● Bridge stopped · Pet closed", Font = new Font("Segoe UI", 9f), ForeColor = muted, AutoSize = true, Location = new Point(14, 38) };
+
+            FlowLayoutPanel petBtns = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.RightToLeft,
+                Dock = DockStyle.Right,
+                Width = 310,
+                Padding = new Padding(0, 10, 0, 0),
+                WrapContents = false
+            };
+            _btnPetToggle = MakeBtn("Desktop Pet", crimson, Color.White, 118);
+            _btnPetToggle.Click += (s, e) => TogglePet();
+            _btnBridgeToggle = MakeBtn("Start Bridge", subtleBtn, gold, 112);
+            _btnBridgeToggle.Click += (s, e) => ToggleBridge();
+            petBtns.Controls.Add(_btnPetToggle);
+            petBtns.Controls.Add(_btnBridgeToggle);
+
+            petCard.Controls.Add(petBtns);
+            petCard.Controls.Add(petTitle);
+            petCard.Controls.Add(_bridgeStatusLbl);
+            controls.Controls.Add(petCard);
 
             // Log area
             Panel logWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 4, 18, 14) };
@@ -424,10 +465,89 @@ namespace MakimaCompanionApp
             catch (Exception ex) { AppendLog("Could not open browser: " + ex.Message); }
         }
 
+        private void ToggleBridge()
+        {
+            if (_bridgeProc != null && !_bridgeProc.HasExited)
+            {
+                StopProcess(ref _bridgeProc, "MCP Bridge");
+                UpdateBridgeUi();
+                return;
+            }
+            if (!File.Exists(_bridgeScript)) { AppendLog("ERROR: local-bridge\\bridge.js not found."); return; }
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = FindNodeExe(),
+                    Arguments = "\"" + _bridgeScript + "\"",
+                    WorkingDirectory = Path.GetDirectoryName(_bridgeScript),
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                };
+                _bridgeProc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                _bridgeProc.OutputDataReceived += (s, e) => { if (e.Data != null) AppendLog("[MCP] " + e.Data); };
+                _bridgeProc.ErrorDataReceived += (s, e) => { if (e.Data != null) AppendLog("[MCP ERR] " + e.Data); };
+                _bridgeProc.Exited += (s, e) => { AppendLog("MCP Bridge stopped."); UpdateBridgeUi(); };
+                _bridgeProc.Start();
+                _bridgeProc.BeginOutputReadLine();
+                _bridgeProc.BeginErrorReadLine();
+                UpdateBridgeUi();
+            }
+            catch (Exception ex) { AppendLog("Failed to start MCP Bridge: " + ex.Message); }
+        }
+
+        private void TogglePet()
+        {
+            if (_petProc != null && !_petProc.HasExited)
+            {
+                StopProcess(ref _petProc, "Desktop Pet");
+                UpdateBridgeUi();
+                return;
+            }
+            // Ensure local web server is up for the pet window
+            if (_webProc == null || _webProc.HasExited) ToggleWeb();
+            string electronCmd = Path.Combine(_petDir, "node_modules", ".bin", "electron.cmd");
+            if (!File.Exists(electronCmd))
+            {
+                AppendLog("Desktop Pet Electron not installed yet. Run npm install in desktop-pet/");
+                return;
+            }
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = electronCmd,
+                    Arguments = ".",
+                    WorkingDirectory = _petDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                _petProc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+                _petProc.Exited += (s, e) => { AppendLog("Desktop Pet closed."); UpdateBridgeUi(); };
+                _petProc.Start();
+                AppendLog("Launched Transparent Desktop Pet (Ctrl+Shift+T toggles click-through).");
+                UpdateBridgeUi();
+            }
+            catch (Exception ex) { AppendLog("Failed to launch Desktop Pet: " + ex.Message); }
+        }
+
+        private void UpdateBridgeUi()
+        {
+            if (InvokeRequired) { try { BeginInvoke(new Action(UpdateBridgeUi)); } catch { } return; }
+            bool bOn = _bridgeProc != null && !_bridgeProc.HasExited;
+            bool pOn = _petProc != null && !_petProc.HasExited;
+            _bridgeStatusLbl.Text = (bOn ? "● Bridge :8787 ON" : "● Bridge stopped") + " · " + (pOn ? "Pet Running" : "Pet closed");
+            _bridgeStatusLbl.ForeColor = (bOn || pOn) ? Color.FromArgb(110, 231, 183) : Color.FromArgb(195, 175, 182);
+            _btnBridgeToggle.Text = bOn ? "Stop Bridge" : "Start Bridge";
+            _btnPetToggle.Text = pOn ? "Close Pet" : "Desktop Pet";
+        }
+
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
             if (!_forceClose && e.CloseReason == CloseReason.UserClosing &&
-                ((_botProc != null && !_botProc.HasExited) || (_webProc != null && !_webProc.HasExited)))
+                ((_botProc != null && !_botProc.HasExited) || (_webProc != null && !_webProc.HasExited) || (_bridgeProc != null && !_bridgeProc.HasExited)))
             {
                 e.Cancel = true;
                 Hide();
@@ -437,6 +557,8 @@ namespace MakimaCompanionApp
 
             StopProcess(ref _botProc, "Discord Bot");
             StopProcess(ref _webProc, "Local Web Server");
+            StopProcess(ref _bridgeProc, "MCP Bridge");
+            StopProcess(ref _petProc, "Desktop Pet");
             if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); }
         }
 

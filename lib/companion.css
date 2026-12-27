@@ -1388,3 +1388,179 @@ body.csm-hud-hidden .csm-hotspot {
   border-color: rgba(255, 207, 146, 0.55);
   background: rgba(255, 207, 146, 0.1);
 }
+
+/* Transparent Desktop Pet Mode (?pet=1) */
+html:has(body.csm-pet),
+body.csm-pet,
+body.csm-pet #main,
+body.csm-pet #stage,
+body.csm-pet #viewport,
+body.csm-pet #cv {
+  background: transparent !important;
+  background-image: none !important;
+}
+body.csm-pet #csmRoomWrap,
+body.csm-pet #csmTip,
+body.csm-pet #csmTitleRow,
+body.csm-pet .csm-hotspot {
+  display: none !important;
+}
+body.csm-pet #csmTopBar {
+  -webkit-app-region: drag;
+  opacity: 0.15;
+  transition: opacity 0.2s ease;
+}
+body.csm-pet #csmTopBar button {
+  -webkit-app-region: no-drag;
+}
+body.csm-pet:hover #csmTopBar,
+body.csm-pet:hover #csmBottom {
+  opacity: 1;
+}
+body.csm-pet #csmBottom {
+  opacity: 0.35;
+  transition: opacity 0.2s ease;
+}
+body.csm-pet .csm-act-btn {
+  display: none !important;
+}
+
+/* VTuber Suite Modal */
+#vtModal {
+  position: fixed;
+  inset: 0;
+  z-index: 10015;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(8, 4, 8, 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-family: var(--csm-sans);
+}
+#vtModal.open { display: flex; }
+#vtCard {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: rgba(22, 13, 22, 0.96);
+  border: 1px solid var(--csm-line);
+  border-radius: 22px;
+  padding: 20px 22px;
+  color: var(--csm-cream);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+}
+#vtCard h3 {
+  margin: 0;
+  font-family: var(--csm-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 19px;
+}
+#vtCard label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 600;
+  margin: 10px 0 4px;
+  color: var(--csm-muted);
+}
+#vtCard input, #vtCard select, #vtCard textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 11px;
+  border: 1px solid var(--csm-line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--csm-cream);
+  padding: 8px 11px;
+  font-size: 13px;
+}
+#vtCard select option { background: #1e121e; color: var(--csm-cream); }
+.vt-pane { display: none; margin-top: 8px; }
+.vt-pane.active { display: block; }
+.vt-char-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.vt-tool-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vt-tool-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 207, 146, 0.12);
+  border: 1px solid rgba(255, 207, 146, 0.35);
+  font-size: 11.5px;
+  color: var(--csm-cream);
+}
+.vt-tool-pill span {
+  font-size: 10px;
+  color: var(--csm-gold);
+  margin-left: 4px;
+  text-transform: uppercase;
+}
+#vtSave {
+  background: var(--csm-gold);
+  color: #1c1014;
+}
+
+/* Live Stream Chat Floating Overlay */
+#vtStreamOverlay {
+  position: fixed;
+  left: 16px;
+  bottom: 138px;
+  z-index: 9994;
+  width: min(310px, 80vw);
+  max-height: 210px;
+  border-radius: 16px;
+  background: rgba(16, 8, 16, 0.78);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 207, 146, 0.25);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: var(--csm-sans);
+}
+#vtStreamOverlay.active { display: flex; }
+.vt-stream-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--csm-gold);
+  background: rgba(255, 255, 255, 0.04);
+}
+.vt-stream-head button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--csm-muted);
+  cursor: pointer;
+}
+#vtStreamFeed {
+  padding: 7px 10px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--csm-cream);
+}
+.vt-stream-plat {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #c4b5fd;
+  margin-right: 5px;
+}
