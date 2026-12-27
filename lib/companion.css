@@ -2279,3 +2279,22 @@ body.obs-overlay-mode #stage {
   0%, 100% { opacity: 1; }
   50% { opacity: 0; }
 }
+
+.gc-feat-group {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--csm-gold);
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 228, 190, 0.1);
+}
+.gc-feat-group:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: none;
+}
+body.makima-touch-disabled #csmHotspots {
+  pointer-events: none !important;
+  display: none !important;
+}

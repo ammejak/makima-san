@@ -1,7 +1,9 @@
-const { app, BrowserWindow, globalShortcut, Menu, Tray, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, globalShortcut, Menu, Tray, nativeImage, screen, shell } = require('electron');
 const path = require('path');
 
 const PET_URL = process.env.MAKIMA_PET_URL || 'http://127.0.0.1:8000/?companion=1&pet=1';
+const PET_ORIGIN = (() => { try { return new URL(PET_URL).origin; } catch { return 'http://127.0.0.1:8000'; } })();
+const ALLOWED_PERMS = new Set(['media', 'display-capture', 'audioCapture', 'videoCapture']);
 
 let win = null;
 let tray = null;
@@ -27,6 +29,7 @@ function createPetWindow() {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       backgroundThrottling: false
     }
   });
@@ -34,9 +37,28 @@ function createPetWindow() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.loadURL(PET_URL);
 
-  // Grant mic/camera/screen permissions automatically for local pet companion
-  win.webContents.session.setPermissionRequestHandler((_wc, _perm, callback) => {
-    callback(true);
+  // Only allow media/capture permissions for the trusted local pet origin
+  win.webContents.session.setPermissionRequestHandler((wc, permission, callback) => {
+    try {
+      const origin = new URL(wc.getURL()).origin;
+      callback(origin === PET_ORIGIN && ALLOWED_PERMS.has(permission));
+    } catch {
+      callback(false);
+    }
+  });
+
+  // Prevent unexpected top-level navigations away from the trusted pet origin
+  win.webContents.on('will-navigate', (e, targetUrl) => {
+    try {
+      if (new URL(targetUrl).origin !== PET_ORIGIN) e.preventDefault();
+    } catch {
+      e.preventDefault();
+    }
+  });
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
   });
 
   win.on('closed', () => { win = null; });

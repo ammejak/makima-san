@@ -153,7 +153,12 @@ async function runBuiltinTool(name, args = {}) {
   if (name === 'fetch_url') {
     const u = String(args.url || '').trim();
     if (!/^https?:\/\//i.test(u)) return { ok: false, error: 'Invalid URL' };
-    const r = await fetch(u, { headers: { 'User-Agent': 'MakimaCompanion/1.0' } });
+    let parsed;
+    try { parsed = new URL(u); } catch { return { ok: false, error: 'Invalid URL' }; }
+    if (isPrivateOrLocalHost(parsed.hostname)) {
+      return { ok: false, error: 'Blocked private, loopback, or metadata host (SSRF protection)' };
+    }
+    const r = await fetch(u, { headers: { 'User-Agent': 'MakimaSan/1.0' } });
     const html = await r.text();
     const text = html
       .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -320,22 +325,74 @@ function readJsonBody(req) {
   });
 }
 
-function sendJson(res, status, obj) {
-  res.writeHead(status, {
+function isPrivateOrLocalHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h === '::1' || h === '0.0.0.0' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h)) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+  if (/^(fc|fd|fe80)/i.test(h)) return true;
+  return false;
+}
+
+const ALLOWED_PROXY_HOSTS = new Set([
+  '127.0.0.1',
+  'localhost',
+  'api.openai.com',
+  'api.elevenlabs.io',
+  'openrouter.ai',
+  'api.groq.com',
+  'api.deepseek.com',
+  'generativelanguage.googleapis.com'
+]);
+
+function isAllowedProxyTarget(targetUrl) {
+  try {
+    const u = new URL(String(targetUrl || ''));
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return ALLOWED_PROXY_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+const EXTRA_ALLOWED_ORIGIN = (process.env.MAKIMA_ALLOWED_ORIGIN || '').trim();
+function getAllowedCorsOrigin(req) {
+  const origin = String(req.headers.origin || '').trim();
+  if (!origin) return 'http://127.0.0.1:8000';
+  if (EXTRA_ALLOWED_ORIGIN && origin === EXTRA_ALLOWED_ORIGIN) return origin;
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(origin)) return origin;
+  if (origin === 'https://ammejak.github.io') return origin;
+  return null;
+}
+
+function sendJson(req, res, status, obj) {
+  const corsOrigin = getAllowedCorsOrigin(req);
+  const headers = {
     'Content-Type': 'application/json; charset=utf-8',
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
-  });
+    'Vary': 'Origin'
+  };
+  if (corsOrigin) {
+    headers['Access-Control-Allow-Origin'] = corsOrigin;
+    headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+  }
+  res.writeHead(status, headers);
   res.end(JSON.stringify(obj));
 }
 
 const server = http.createServer(async (req, res) => {
+  const corsOrigin = getAllowedCorsOrigin(req);
+  if (req.headers.origin && !corsOrigin) {
+    res.writeHead(403, { 'Content-Type': 'application/json; charset=utf-8' });
+    return res.end(JSON.stringify({ ok: false, error: 'Forbidden origin' }));
+  }
+
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': corsOrigin || 'http://127.0.0.1:8000',
       'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Vary': 'Origin'
     });
     return res.end();
   }
@@ -344,17 +401,18 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (req.method === 'GET' && urlObj.pathname === '/local/status') {
-      return sendJson(res, 200, await getLocalStackStatus());
+      return sendJson(req, res, 200, await getLocalStackStatus());
     }
 
     if (req.method === 'POST' && urlObj.pathname === '/tts/windows') {
-      if (process.platform !== 'win32') return sendJson(res, 400, { ok: false, error: 'Windows TTS only available on Windows' });
+      if (process.platform !== 'win32') return sendJson(req, res, 400, { ok: false, error: 'Windows TTS only available on Windows' });
       const { text, voice } = await readJsonBody(req);
       const wav = await synthesizeWindowsWav(text, voice);
       res.writeHead(200, {
         'Content-Type': 'audio/wav',
         'Content-Length': wav.length,
-        'Access-Control-Allow-Origin': '*'
+        'Access-Control-Allow-Origin': corsOrigin || 'http://127.0.0.1:8000',
+        'Vary': 'Origin'
       });
       return res.end(wav);
     }
@@ -362,20 +420,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && urlObj.pathname === '/memory') {
       try {
         const raw = fs.existsSync(LOCAL_MEM_PATH) ? JSON.parse(fs.readFileSync(LOCAL_MEM_PATH, 'utf8')) : { version: 2, facts: [], memory: [] };
-        return sendJson(res, 200, { ok: true, data: raw });
+        return sendJson(req, res, 200, { ok: true, data: raw });
       } catch (err) {
-        return sendJson(res, 500, { ok: false, error: err.message });
+        return sendJson(req, res, 500, { ok: false, error: err.message });
       }
     }
 
     if (req.method === 'POST' && urlObj.pathname === '/memory') {
       const body = await readJsonBody(req);
       fs.writeFileSync(LOCAL_MEM_PATH, JSON.stringify(body, null, 2), 'utf8');
-      return sendJson(res, 200, { ok: true });
+      return sendJson(req, res, 200, { ok: true });
     }
 
     if (req.method === 'GET' && urlObj.pathname === '/health') {
-      return sendJson(res, 200, {
+      return sendJson(req, res, 200, {
         ok: true,
         port: PORT,
         tools: getAllTools().map(t => ({ name: t.name, source: t.source, description: t.description })),
@@ -384,29 +442,29 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && urlObj.pathname === '/tools') {
-      return sendJson(res, 200, { ok: true, tools: getAllTools() });
+      return sendJson(req, res, 200, { ok: true, tools: getAllTools() });
     }
 
     if (req.method === 'POST' && urlObj.pathname === '/tools/call') {
       const { name, args } = await readJsonBody(req);
       const builtin = await runBuiltinTool(name, args);
-      if (builtin !== null) return sendJson(res, 200, builtin);
+      if (builtin !== null) return sendJson(req, res, 200, builtin);
 
       for (const client of mcpClients.values()) {
         const match = client.tools.find(t => t.name === name || t.originalName === name);
         if (match) {
           const result = await client.callTool(match.originalName, args);
-          return sendJson(res, 200, { ok: true, server: client.name, result });
+          return sendJson(req, res, 200, { ok: true, server: client.name, result });
         }
       }
-      return sendJson(res, 404, { ok: false, error: `Unknown tool: ${name}` });
+      return sendJson(req, res, 404, { ok: false, error: `Unknown tool: ${name}` });
     }
 
-    // CORS-free generic proxy for local Ollama / LM Studio / GPT-SoVITS / CosyVoice / Fish Audio / ElevenLabs
+    // Allowlisted CORS-free proxy for local Ollama / LM Studio / TTS & trusted cloud LLM/TTS APIs
     if (req.method === 'POST' && urlObj.pathname === '/proxy') {
       const { targetUrl, method = 'POST', headers = {}, body } = await readJsonBody(req);
-      if (!/^https?:\/\//i.test(String(targetUrl || ''))) {
-        return sendJson(res, 400, { ok: false, error: 'Invalid targetUrl' });
+      if (!isAllowedProxyTarget(targetUrl)) {
+        return sendJson(req, res, 403, { ok: false, error: 'Blocked targetUrl (only localhost/127.0.0.1 and allowlisted AI/TTS API hosts are permitted)' });
       }
       const upstream = await fetch(targetUrl, {
         method,
@@ -417,7 +475,8 @@ const server = http.createServer(async (req, res) => {
       const buf = Buffer.from(await upstream.arrayBuffer());
       res.writeHead(upstream.status, {
         'Content-Type': ct,
-        'Access-Control-Allow-Origin': '*'
+        'Access-Control-Allow-Origin': corsOrigin || 'http://127.0.0.1:8000',
+        'Vary': 'Origin'
       });
       return res.end(buf);
     }
@@ -427,7 +486,8 @@ const server = http.createServer(async (req, res) => {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
         'Connection': 'keep-alive',
-        'Access-Control-Allow-Origin': '*'
+        'Access-Control-Allow-Origin': corsOrigin || 'http://127.0.0.1:8000',
+        'Vary': 'Origin'
       });
       res.write(`data: ${JSON.stringify({ type: 'connected', ts: Date.now() })}\n\n`);
       sseClients.add(res);
@@ -445,12 +505,12 @@ const server = http.createServer(async (req, res) => {
         ts: Date.now()
       };
       if (evt.text) broadcastStreamEvent(evt);
-      return sendJson(res, 200, { ok: true, delivered: sseClients.size });
+      return sendJson(req, res, 200, { ok: true, delivered: sseClients.size });
     }
 
-    sendJson(res, 404, { ok: false, error: 'Not found' });
+    sendJson(req, res, 404, { ok: false, error: 'Not found' });
   } catch (err) {
-    sendJson(res, 500, { ok: false, error: String(err?.message || err) });
+    sendJson(req, res, 500, { ok: false, error: String(err?.message || err) });
   }
 });
 

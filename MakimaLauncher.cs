@@ -453,6 +453,40 @@ namespace MakimaCompanionApp
             }
         }
 
+        private static bool IsBlockedHttpPath(string rel)
+        {
+            string norm = rel.Replace('/', '\\').TrimStart('\\');
+            string[] parts = norm.Split('\\');
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string seg = parts[i];
+                if (seg.StartsWith(".", StringComparison.Ordinal)) return true; // .env, .git, etc.
+            }
+            if (norm.StartsWith("discord-bot\\", StringComparison.OrdinalIgnoreCase) ||
+                norm.StartsWith("local-bridge\\", StringComparison.OrdinalIgnoreCase) ||
+                norm.StartsWith("desktop-pet\\", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            string file = Path.GetFileName(norm);
+            if (file.Equals("memory.json", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("local_memory.json", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("mcp_servers.json", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            string ext = Path.GetExtension(norm);
+            if (ext.Equals(".cs", StringComparison.OrdinalIgnoreCase) ||
+                ext.Equals(".bat", StringComparison.OrdinalIgnoreCase) ||
+                ext.Equals(".ps1", StringComparison.OrdinalIgnoreCase) ||
+                ext.Equals(".exe", StringComparison.OrdinalIgnoreCase) ||
+                ext.Equals(".env", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+            return false;
+        }
+
         private void HandleHttpRequest(HttpListenerContext ctx)
         {
             HttpListenerResponse res = ctx.Response;
@@ -461,12 +495,20 @@ namespace MakimaCompanionApp
                 string rel = Uri.UnescapeDataString(ctx.Request.Url.AbsolutePath.TrimStart('/'));
                 if (string.IsNullOrWhiteSpace(rel)) rel = "index.html";
                 rel = rel.Replace('/', '\\');
+                if (IsBlockedHttpPath(rel))
+                {
+                    res.StatusCode = 403;
+                    byte[] denied = Encoding.UTF8.GetBytes("403 Forbidden");
+                    res.OutputStream.Write(denied, 0, denied.Length);
+                    return;
+                }
+                string rootWithSep = _baseDir.EndsWith("\\", StringComparison.Ordinal) ? _baseDir : _baseDir + "\\";
                 string full = Path.GetFullPath(Path.Combine(_baseDir, rel));
 
-                if (!full.StartsWith(_baseDir, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
+                if (!full.StartsWith(rootWithSep, StringComparison.OrdinalIgnoreCase) || !File.Exists(full))
                 {
                     res.StatusCode = 404;
-                    byte[] msg = Encoding.UTF8.GetBytes("404 Not Found: " + rel);
+                    byte[] msg = Encoding.UTF8.GetBytes("404 Not Found");
                     res.OutputStream.Write(msg, 0, msg.Length);
                     return;
                 }
@@ -474,6 +516,7 @@ namespace MakimaCompanionApp
                 string ext = Path.GetExtension(full);
                 string mime;
                 res.ContentType = MimeTypes.TryGetValue(ext, out mime) ? mime : "application/octet-stream";
+                res.AddHeader("X-Content-Type-Options", "nosniff");
                 res.AddHeader("Cache-Control", ext.Equals(".psd", StringComparison.OrdinalIgnoreCase) ? "public, max-age=3600" : "no-cache");
 
                 using (FileStream fs = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read))

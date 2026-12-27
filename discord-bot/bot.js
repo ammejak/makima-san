@@ -626,8 +626,17 @@ if (process.env.ENABLE_MESSAGE_CONTENT === '1') {
 }
 const client = new Client({
   intents,
-  partials: [Partials.Channel]
+  partials: [Partials.Channel],
+  allowedMentions: { parse: ['users'], repliedUser: true }
 });
+
+const OWNER_USER_ID = (process.env.OWNER_USER_ID || '').trim();
+function canManageMiyo(interaction) {
+  if (!interaction.guild) return true;
+  if (OWNER_USER_ID && interaction.user.id === OWNER_USER_ID) return true;
+  const perms = interaction.memberPermissions;
+  return !!(perms && (perms.has('Administrator') || perms.has('ManageGuild')));
+}
 
 const activeChannels = new Map(); // channelId -> { lastActivity, lastUserId }
 let mindLoopTimer = null;
@@ -888,6 +897,9 @@ client.on('interactionCreate', async (interaction) => {
   }
 
   if (name === 'miyo') {
+    if (sub !== 'status' && !canManageMiyo(interaction)) {
+      return interaction.reply({ content: 'Only server admins (Manage Server) or the configured bot owner can change Makima-san controls.', ephemeral: true });
+    }
     if (sub === 'talkativeness') {
       const mode = interaction.options.getString('mode', true);
       store.channelModes[interaction.channelId] = mode;
