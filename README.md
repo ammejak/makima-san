@@ -20,7 +20,7 @@
 
 ## Why Makima-san?
 
-Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVIDIA GPU just to say hello. **Makima-san** unifies two full companion lineages — a **Gemini Live + Desktop/VTuber Suite** and a **100% Browser-Standalone Multi-LLM AIRI + Beras-TTS Edition** — into a single lightweight codebase that runs straight in your browser (GitHub Pages / PWA) and scales up cleanly to a Windows desktop pet, OBS broadcast overlay, local MCP tools, and a Discord voice & slash-command bot.
+Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVIDIA GPU just to say hello. **Makima-san** unifies everything — **Gemini Live**, **Multi-LLM + Beras-TTS**, **OBS Broadcast Overlay**, **Desktop Pet**, **Local MCP Tools**, and a **Discord Voice & Slash-Command Bot** — into a single lightweight codebase with **one unified Settings hub** that runs straight in your browser (GitHub Pages / PWA) or as a Windows desktop suite.
 
 ---
 
@@ -37,15 +37,16 @@ Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVI
 | Area | What she does |
 | :--- | :--- |
 | **2.5D Live Stage** | Auto-rigs layered PSD art in WebGL (`lib/app.js`, `lib/csm-stage.js`) with hair physics, auto-blink, outfits, Special Division 4 room lighting, touch/head-pat hotspots, and a decluttered 5-button dock + `⋯` More menu. |
+| **Unified Settings Hub** | One **⚙️ Makima-san Settings** panel for your default Gemini API key, Multi-LLM & Beras-TTS studio, VTuber & MCP tools, Discord bot setup, GitHub Gist sync, and enable/disable checkboxes for every feature. |
 | **Gemini Live Brain** | Real-time native audio voice chat, webcam vision, Discord/movie screen share watch-along, function/tool calling, inner thoughts, and bilingual voice (`lib/gemini-companion.js`). |
-| **AIRI Multi-LLM Studio** | 100% client-side OpenRouter, OpenAI, Gemini, Groq, DeepSeek, local Ollama, or custom OpenAI-compatible endpoints with streaming SSE replies and AIRI emotion tags (`<\|EMOTE_*\|>`, `<\|BANG\|>`) (`lib/airi-standalone.js`). |
+| **Multi-LLM Brain Studio** | 100% client-side OpenRouter, OpenAI, Gemini, Groq, DeepSeek, local Ollama, or custom OpenAI-compatible endpoints with streaming SSE replies and live emotion tags (`<\|EMOTE_*\|>`, `<\|BANG\|>`) (`lib/airi-standalone.js`). |
 | **Voice TTS & Beras-TTS** | Free browser speech, OpenAI / Kokoro-FastAPI TTS, ElevenLabs with real WebAudio `AnalyserNode` waveform lip-sync, Windows offline WAV TTS, plus **[`beras-tts`](beras-tts/README.md)** — an ultra-tiny (~30 KB) Bahasa Melayu neural/DSP TTS. |
 | **Autonomy & Mind Loop** | Periodic autonomous check-ins governed by a per-channel **talkativeness ceiling** (`off` \| `mention-only` \| `quiet` \| `normal` \| `lively`) and an instant **🛑 Emergency Stop** (`lib/miyoria-features.js`, `discord-bot/bot.js`). |
 | **Profiles & Reminders** | Tracks per-user nicknames, affinity (0–100), personal facts, privacy opt-outs (`opt_out_dm`, `opt_out_proactive`), and due-time reminders — synced between Web and Discord via GitHub Gist. |
 | **OBS Broadcast Overlay** | Dedicated transparent broadcast mode (`?overlay=1` or `⋯` → `📺 OBS Overlay`) featuring typewriter subtitles, a color-coded emotion dot, live status badge, and left-edge audio voice bars. |
 | **VTuber & Desktop Pet** | Transparent always-on-top Electron Desktop Pet (`desktop-pet/`), Twitch/Stream Chat, Multi-Character & Group Chat (`lib/vtuber-suite.js`), and external MCP stdio server tools (`local-bridge/bridge.js`). |
-| **Project AIRI Bridge** | Native `@proj-airi/server-sdk` WebSocket bridge (`lib/airi-bridge.js`) to connect your 2.5D stage to a local `moeru-ai/airi` server (`ws://localhost:6121/ws`). |
-| **Discord Bot & Gist Sync** | Joins Discord voice channels for live talk & movie watch-alongs, responds to DMs and `@mentions`, registers `/me`, `/remind`, and `/makima` slash commands, and syncs memory bidirectionally with the web app via a private GitHub Gist. |
+| **External WebSocket Bridge** | Optional WebSocket bridge (`lib/airi-bridge.js`) to connect your 2.5D stage to an external agent server (`ws://localhost:6121/ws`). |
+| **Discord Bot & Gist Sync** | Joins Discord voice channels for live talk & movie watch-alongs, responds to DMs and `@mentions`, registers `/me`, `/remind`, and `/makima` slash commands, and syncs memory bidirectionally with the web app via a private GitHub Gist (with `OWNER_USER_ID` privacy isolation). |
 
 ---
 

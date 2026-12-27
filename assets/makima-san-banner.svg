@@ -63,7 +63,7 @@
       <text x="66" y="21" text-anchor="middle" fill="#ffe2b8">Gemini Live</text>
 
       <rect x="144" y="0" width="152" height="32" rx="16" fill="#2b121d" stroke="#e05a6d" stroke-opacity="0.55"/>
-      <text x="220" y="21" text-anchor="middle" fill="#ffd6dc">AIRI Multi-LLM</text>
+      <text x="220" y="21" text-anchor="middle" fill="#ffd6dc">Multi-LLM Brain</text>
 
       <rect x="308" y="0" width="158" height="32" rx="16" fill="#2b121d" stroke="#f2b866" stroke-opacity="0.45"/>
       <text x="387" y="21" text-anchor="middle" fill="#ffe2b8">Beras-TTS (BM)</text>
