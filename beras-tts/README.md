@@ -25,4 +25,4 @@ python generate_dataset.py --voice ms-MY-YasminNeural --out data/ms_yasmin
 python train_beras.py --data data/ms_yasmin --preset beras-30k --epochs 150 --out beras-ms.lzma
 ```
 
-Then decompress `beras-ms.lzma` → `beras-ms.brs1` and load it directly in `beras-tts/demo.html` or inside **Makima → AIRI Studio → Voice & Mic → Beras-TTS (Malay)**!
+Then decompress `beras-ms.lzma` → `beras-ms.brs1` and load it directly in `beras-tts/demo.html` or inside **Makima-san → `⋯` → AI & Voice Studio → Voice & Mic → beras-tts Local Malay Model (.brs1)**!

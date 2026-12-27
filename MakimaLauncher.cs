@@ -779,7 +779,7 @@ namespace MakimaCompanionApp
             {
                 e.Cancel = true;
                 Hide();
-                _trayIcon.ShowBalloonTip(2000, "Makima Companion", "Running quietly in the system tray. Right-click to Exit.", ToolTipIcon.Info);
+                _trayIcon.ShowBalloonTip(2000, "Makima-san", "Running quietly in the system tray. Right-click to Exit.", ToolTipIcon.Info);
                 return;
             }
 
@@ -791,11 +791,11 @@ namespace MakimaCompanionApp
         public static void Main()
         {
             bool createdNew;
-            using (Mutex mutex = new Mutex(true, "Local\\MakimaCompanionSuiteMutex", out createdNew))
+            using (Mutex mutex = new Mutex(true, "Local\\MakimaSanSuiteMutex", out createdNew))
             {
                 if (!createdNew)
                 {
-                    MessageBox.Show("Makima Companion is already running (check your system tray).", "Makima Companion", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("Makima-san is already running (check your system tray).", "Makima-san", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 Application.EnableVisualStyles();

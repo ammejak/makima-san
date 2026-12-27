@@ -1,6 +1,6 @@
 # Makima Discord Voice & Movie Watch-Along Bot (with Shared Web Memory)
 
-Let Makima join your Discord voice channel, talk with you in real time via Gemini Live, watch movies with you, and **share memory simultaneously with the [Makima Website](https://ammejak.github.io/makima-companion/?outfit=maid)** via a Private GitHub Gist.
+Let Makima-san join your Discord voice channel, talk with you in real time via Gemini Live, watch movies with you, and **share memory simultaneously with the [Makima-san Website](https://ammejak.github.io/makima-san/)** via a Private GitHub Gist.
 
 ## 1. Create the Discord Bot (3 minutes)
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications) → **New Application** → name it `Makima`.
