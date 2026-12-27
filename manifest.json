@@ -1,10 +1,10 @@
 {
-  "name": "Makima Gemini Companion",
-  "short_name": "Makima",
-  "description": "Live 2.5D Anime Companion powered by Gemini Live API",
-  "start_url": "./?companion=1",
+  "name": "Makima-san",
+  "short_name": "Makima-san",
+  "description": "Unified 2.5D AI Companion with Gemini Live, Multi-LLM AIRI Studio, Beras-TTS, VTuber Suite, Desktop Pet, and Persistent Memory",
+  "start_url": "./",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#0e0c14",
-  "theme_color": "#e14a73"
+  "orientation": "any",
+  "background_color": "#12090e",
+  "theme_color": "#c9384a"
 }
