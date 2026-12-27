@@ -26,51 +26,9 @@ Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVI
 
 ## Architecture at a Glance
 
-```mermaid
-flowchart TB
-    subgraph Client["Browser / PWA · 2.5D PSD Stage (index.html)"]
-        Stage["2.5D WebGL Rig & Stage<br/>(app.js · csm-stage.js)<br/>Hair physics · Blink · Outfits · Touch"]
-        OBS["OBS Broadcast Overlay<br/>(miyoria-features.js)<br/>Typewriter subtitles · Emotion dot · Voice bars"]
-        Settings["Unified Settings & Feature Toggles<br/>(Tick / Untick EVERY feature + Emergency Stop)"]
-    end
-
-    subgraph Brains["Pluggable AI Brains & Voices"]
-        Gemini["Gemini Live API<br/>(gemini-companion.js)<br/>Native audio · Webcam · Screen share · Tools"]
-        AIRI["AIRI Standalone Studio<br/>(airi-standalone.js)<br/>OpenRouter · OpenAI · Groq · DeepSeek · Ollama"]
-        TTS["Multi-TTS & Lip-Sync<br/>Beras-TTS (Bahasa Melayu ~30 KB)<br/>ElevenLabs · OpenAI/Kokoro · Browser · WinTTS"]
-        AIRIWS["Project AIRI WS Bridge<br/>(airi-bridge.js → ws://localhost:6121/ws)"]
-    end
-
-    subgraph Local["Optional Local Desktop Suite (Windows / Node.js)"]
-        Launcher["MakimaSan.exe Launcher<br/>(MakimaLauncher.cs)<br/>Built-in HTTP server · Run Online · 1-Click Local"]
-        Pet["Transparent Electron Desktop Pet<br/>(desktop-pet/main.js)<br/>Always-on-top · Click-through Ctrl+Shift+T"]
-        Bridge["Hardened Local MCP Bridge (:8787)<br/>(local-bridge/bridge.js)<br/>MCP stdio · Web/PC tools · Allowlisted CORS proxy"]
-    end
-
-    subgraph Social["Discord Bot & Shared Cloud Memory"]
-        Bot["Discord Voice & Slash Bot<br/>(discord-bot/bot.js)<br/>/me · /remind · /miyo · Mind Loop · Voice"]
-        Gist[("Private GitHub Gist<br/>makima-memory.json<br/>Turns · Facts · Profiles · Reminders · Toggles")]
-    end
-
-    Stage <--> Gemini
-    Stage <--> AIRI
-    AIRI --> TTS
-    Stage <--> AIRIWS
-    Stage --> OBS
-    Settings --> Stage
-    Settings --> Gemini
-    Settings --> AIRI
-    Settings --> OBS
-
-    Launcher --> Stage
-    Launcher --> Pet
-    Launcher --> Bridge
-    Launcher --> Bot
-    Gemini <--> Bridge
-
-    Gemini <--> Gist
-    Bot <--> Gist
-```
+<p align="center">
+  <img src="assets/architecture.png" alt="Makima-san System Architecture" width="100%">
+</p>
 
 ---
 
