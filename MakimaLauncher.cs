@@ -40,6 +40,8 @@ namespace MakimaCompanionApp
         private NotifyIcon _trayIcon;
         private bool _forceClose = false;
 
+        private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
+
         private static readonly Dictionary<string, string> MimeTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { ".html", "text/html; charset=utf-8" },
@@ -52,8 +54,12 @@ namespace MakimaCompanionApp
             { ".jpeg", "image/jpeg" },
             { ".svg", "image/svg+xml" },
             { ".psd", "application/octet-stream" },
+            { ".brs1", "application/octet-stream" },
+            { ".lzma", "application/octet-stream" },
             { ".data", "application/octet-stream" },
             { ".binarypb", "application/octet-stream" },
+            { ".mp3", "audio/mpeg" },
+            { ".wav", "audio/wav" },
             { ".ico", "image/x-icon" },
             { ".md", "text/markdown; charset=utf-8" }
         };
@@ -66,9 +72,9 @@ namespace MakimaCompanionApp
             _bridgeScript = Path.Combine(_baseDir, "local-bridge", "bridge.js");
             _petDir = Path.Combine(_baseDir, "desktop-pet");
 
-            Text = "Makima Companion · Local Desktop Suite";
-            Size = new Size(680, 600);
-            MinimumSize = new Size(610, 520);
+            Text = "Makima-san · Local Desktop Suite";
+            Size = new Size(820, 640);
+            MinimumSize = new Size(740, 540);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(20, 10, 16);
             ForeColor = Color.FromArgb(255, 244, 232);
@@ -83,8 +89,9 @@ namespace MakimaCompanionApp
             FormClosing += OnFormClosing;
             Shown += (s, e) =>
             {
-                AppendLog("Makima Companion Local Desktop Suite ready.");
+                AppendLog("Makima-san Local Desktop Suite ready.");
                 AppendLog("Workspace: " + _baseDir);
+                AppendLog("Tip: Click 'Run Online' for GitHub Pages, or open Settings (gear icon) inside the web app to configure GitHub Gist sync.");
                 CheckLocalStackAsync();
             };
         }
@@ -106,23 +113,89 @@ namespace MakimaCompanionApp
             return Icon.FromHandle(bmp.GetHicon());
         }
 
-        private Button MakeBtn(string text, Color bg, Color fg, int width = 126)
+        private Button MakeBtn(string text, Color bg, Color fg, int minWidth = 92)
         {
             Button b = new Button
             {
                 Text = text,
-                Width = width,
-                Height = 34,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(minWidth, 34),
+                Padding = new Padding(8, 0, 8, 0),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = bg,
                 ForeColor = fg,
                 Font = new Font("Segoe UI Semibold", 9f),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 8, 0)
+                Margin = new Padding(6, 4, 0, 4)
             };
             b.FlatAppearance.BorderColor = Color.FromArgb(90, 255, 207, 146);
             b.FlatAppearance.BorderSize = 1;
             return b;
+        }
+
+        private Panel MakeCard(string titleText, out Label statusLabel, string initialStatus, Color cardBg, Color muted, params Button[] buttons)
+        {
+            TableLayoutPanel card = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = cardBg,
+                Padding = new Padding(14, 10, 14, 10),
+                Margin = new Padding(0, 0, 0, 10),
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            card.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            FlowLayoutPanel left = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 2, 10, 2)
+            };
+            Label lblTitle = new Label
+            {
+                Text = titleText,
+                Font = new Font("Segoe UI Semibold", 10.2f),
+                ForeColor = Color.White,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 3)
+            };
+            statusLabel = new Label
+            {
+                Text = initialStatus,
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = muted,
+                AutoSize = true,
+                Margin = new Padding(0)
+            };
+            left.Controls.Add(lblTitle);
+            left.Controls.Add(statusLabel);
+
+            FlowLayoutPanel right = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(0)
+            };
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                right.Controls.Add(buttons[i]);
+            }
+
+            card.Controls.Add(left, 0, 0);
+            card.Controls.Add(right, 1, 0);
+            return card;
         }
 
         private void BuildUI()
@@ -133,148 +206,136 @@ namespace MakimaCompanionApp
             Color muted = Color.FromArgb(195, 175, 182);
             Color subtleBtn = Color.FromArgb(46, 26, 38);
 
-            // Header with 1-click Start All Local & Stop All
-            Panel header = new Panel { Dock = DockStyle.Top, Height = 72, Padding = new Padding(18, 12, 18, 8), BackColor = Color.FromArgb(25, 12, 20) };
+            // Header with 1-click Run Online, Start Local & Stop All
+            TableLayoutPanel header = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(18, 12, 18, 12),
+                BackColor = Color.FromArgb(25, 12, 20),
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            FlowLayoutPanel titleStack = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                Margin = new Padding(0)
+            };
             Label title = new Label
             {
-                Text = "MAKIMA · LOCAL DESKTOP SUITE",
-                Font = new Font("Segoe UI Semibold", 13.5f),
+                Text = "MAKIMA-SAN · DESKTOP & ONLINE SUITE",
+                Font = new Font("Segoe UI Semibold", 13f),
                 ForeColor = gold,
                 AutoSize = true,
-                Location = new Point(18, 12)
+                Margin = new Padding(0, 0, 0, 2)
             };
             Label sub = new Label
             {
-                Text = "Built-in HTTP Server · Offline TTS/MCP Bridge · Discord Bot · Desktop Pet",
-                Font = new Font("Segoe UI", 8.8f),
+                Text = "Online PWA · Built-in Server · AIRI / Beras-TTS · MCP Bridge · Discord Bot · Desktop Pet",
+                Font = new Font("Segoe UI", 8.6f),
                 ForeColor = muted,
                 AutoSize = true,
-                Location = new Point(19, 39)
+                Margin = new Padding(0)
             };
+            titleStack.Controls.Add(title);
+            titleStack.Controls.Add(sub);
+
             FlowLayoutPanel headBtns = new FlowLayoutPanel
             {
-                FlowDirection = FlowDirection.RightToLeft,
-                Dock = DockStyle.Right,
-                Width = 240,
-                Padding = new Padding(0, 8, 0, 0),
-                WrapContents = false
+                FlowDirection = FlowDirection.LeftToRight,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(10, 4, 0, 0)
             };
-            Button btnStopAll = MakeBtn("Stop All", subtleBtn, Color.FromArgb(252, 165, 165), 88);
-            btnStopAll.Click += (s, e) => StopAllServices();
-            Button btnStartLocal = MakeBtn("Start Local", gold, Color.FromArgb(26, 12, 18), 116);
+            Button btnRunOnline = MakeBtn("Run Online", Color.FromArgb(34, 62, 50), Color.FromArgb(167, 243, 208), 96);
+            btnRunOnline.Click += (s, e) => OpenUrl(LiveSiteUrl);
+            Button btnStartLocal = MakeBtn("Start Local", gold, Color.FromArgb(26, 12, 18), 98);
             btnStartLocal.Click += (s, e) => StartAllLocal();
-            headBtns.Controls.Add(btnStopAll);
+            Button btnStopAll = MakeBtn("Stop All", subtleBtn, Color.FromArgb(252, 165, 165), 82);
+            btnStopAll.Click += (s, e) => StopAllServices();
+            headBtns.Controls.Add(btnRunOnline);
             headBtns.Controls.Add(btnStartLocal);
+            headBtns.Controls.Add(btnStopAll);
 
-            header.Controls.Add(headBtns);
-            header.Controls.Add(title);
-            header.Controls.Add(sub);
+            header.Controls.Add(titleStack, 0, 0);
+            header.Controls.Add(headBtns, 1, 0);
 
-            // Controls container
-            Panel controls = new Panel { Dock = DockStyle.Top, Height = 264, Padding = new Padding(18, 10, 18, 10) };
-
-            // Card 1: Embedded Local Web Server
-            Panel webCard = new Panel
+            // Cards container (TableLayoutPanel ensures zero horizontal clipping at any Windows DPI)
+            TableLayoutPanel controls = new TableLayoutPanel
             {
-                Location = new Point(18, 10),
-                Size = new Size(626, 72),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                BackColor = cardBg,
-                Padding = new Padding(14, 10, 14, 10)
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(18, 12, 18, 4),
+                ColumnCount = 1,
+                RowCount = 3
             };
-            Label webTitle = new Label { Text = "Makima 2.5D Companion (Built-in Server)", Font = new Font("Segoe UI Semibold", 10.2f), ForeColor = Color.White, AutoSize = true, Location = new Point(14, 12) };
-            _webStatusLbl = new Label { Text = "● Stopped (zero-overhead native server)", Font = new Font("Segoe UI", 9f), ForeColor = muted, AutoSize = true, Location = new Point(14, 38) };
+            controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            FlowLayoutPanel webBtns = new FlowLayoutPanel
-            {
-                FlowDirection = FlowDirection.RightToLeft,
-                Dock = DockStyle.Right,
-                Width = 340,
-                Padding = new Padding(0, 10, 0, 0),
-                WrapContents = false
-            };
-            Button btnLive = MakeBtn("Live Site", subtleBtn, gold, 86);
-            btnLive.Click += (s, e) => OpenUrl("https://ammejak.github.io/makima-companion/");
-            Button btnLocalOpen = MakeBtn("Open Local", subtleBtn, Color.White, 98);
-            btnLocalOpen.Click += (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"); };
-            _btnWebToggle = MakeBtn("Start Web", Color.FromArgb(62, 42, 74), Color.White, 106);
+            // Card 1: Embedded Local Web Server & Online Site
+            _btnWebToggle = MakeBtn("Start Web", Color.FromArgb(62, 42, 74), Color.White, 92);
             _btnWebToggle.Click += (s, e) => ToggleWeb();
-            webBtns.Controls.Add(btnLive);
-            webBtns.Controls.Add(btnLocalOpen);
-            webBtns.Controls.Add(_btnWebToggle);
-
-            webCard.Controls.Add(webBtns);
-            webCard.Controls.Add(webTitle);
-            webCard.Controls.Add(_webStatusLbl);
+            Button btnLocalOpen = MakeBtn("Open Local", subtleBtn, Color.White, 92);
+            btnLocalOpen.Click += (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"); };
+            Button btnObsOverlay = MakeBtn("OBS Overlay", subtleBtn, gold, 96);
+            btnObsOverlay.Click += (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1"); };
+            Button btnLive = MakeBtn("Live Site", subtleBtn, Color.FromArgb(167, 243, 208), 82);
+            btnLive.Click += (s, e) => OpenUrl(LiveSiteUrl);
+            Panel webCard = MakeCard(
+                "Makima-san 2.5D Companion (Web & OBS)",
+                out _webStatusLbl,
+                "● Stopped (zero-overhead native server)",
+                cardBg,
+                muted,
+                _btnWebToggle, btnLocalOpen, btnObsOverlay, btnLive
+            );
 
             // Card 2: Offline MCP / TTS Bridge & Desktop Pet
-            Panel petCard = new Panel
-            {
-                Location = new Point(18, 92),
-                Size = new Size(626, 72),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                BackColor = cardBg,
-                Padding = new Padding(14, 10, 14, 10)
-            };
-            Label petTitle = new Label { Text = "Offline TTS / MCP Bridge & Desktop Pet", Font = new Font("Segoe UI Semibold", 10.2f), ForeColor = Color.White, AutoSize = true, Location = new Point(14, 12) };
-            _bridgeStatusLbl = new Label { Text = "● Bridge stopped · Pet closed", Font = new Font("Segoe UI", 9f), ForeColor = muted, AutoSize = true, Location = new Point(14, 38) };
-
-            FlowLayoutPanel petBtns = new FlowLayoutPanel
-            {
-                FlowDirection = FlowDirection.RightToLeft,
-                Dock = DockStyle.Right,
-                Width = 340,
-                Padding = new Padding(0, 10, 0, 0),
-                WrapContents = false
-            };
-            Button btnCheck = MakeBtn("Check Local", subtleBtn, muted, 96);
-            btnCheck.Click += (s, e) => CheckLocalStackAsync();
-            _btnPetToggle = MakeBtn("Desktop Pet", crimson, Color.White, 106);
-            _btnPetToggle.Click += (s, e) => TogglePet();
-            _btnBridgeToggle = MakeBtn("Start Bridge", subtleBtn, gold, 106);
+            _btnBridgeToggle = MakeBtn("Start Bridge", subtleBtn, gold, 96);
             _btnBridgeToggle.Click += (s, e) => ToggleBridge();
-            petBtns.Controls.Add(btnCheck);
-            petBtns.Controls.Add(_btnPetToggle);
-            petBtns.Controls.Add(_btnBridgeToggle);
+            _btnPetToggle = MakeBtn("Desktop Pet", crimson, Color.White, 98);
+            _btnPetToggle.Click += (s, e) => TogglePet();
+            Button btnCheck = MakeBtn("Check Local", subtleBtn, muted, 92);
+            btnCheck.Click += (s, e) => CheckLocalStackAsync();
+            Panel petCard = MakeCard(
+                "Offline TTS / MCP Bridge & Desktop Pet",
+                out _bridgeStatusLbl,
+                "● Bridge stopped · Pet closed",
+                cardBg,
+                muted,
+                _btnBridgeToggle, _btnPetToggle, btnCheck
+            );
 
-            petCard.Controls.Add(petBtns);
-            petCard.Controls.Add(petTitle);
-            petCard.Controls.Add(_bridgeStatusLbl);
-
-            // Card 3: Discord Bot
-            Panel botCard = new Panel
-            {
-                Location = new Point(18, 174),
-                Size = new Size(626, 72),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
-                BackColor = cardBg,
-                Padding = new Padding(14, 10, 14, 10)
-            };
-            Label botTitle = new Label { Text = "Discord Voice & Chat Bot", Font = new Font("Segoe UI Semibold", 10.2f), ForeColor = Color.White, AutoSize = true, Location = new Point(14, 12) };
-            _botStatusLbl = new Label { Text = "● Offline", Font = new Font("Segoe UI", 9f), ForeColor = muted, AutoSize = true, Location = new Point(14, 38) };
-
-            FlowLayoutPanel botBtns = new FlowLayoutPanel
-            {
-                FlowDirection = FlowDirection.RightToLeft,
-                Dock = DockStyle.Right,
-                Width = 260,
-                Padding = new Padding(0, 10, 0, 0),
-                WrapContents = false
-            };
-            Button btnEnv = MakeBtn("Edit .env", subtleBtn, gold, 96);
-            btnEnv.Click += (s, e) => OpenEnvFile();
-            _btnBotToggle = MakeBtn("Start Bot", crimson, Color.White, 114);
+            // Card 3: Discord Bot & Gist Sync Config
+            _btnBotToggle = MakeBtn("Start Bot", crimson, Color.White, 96);
             _btnBotToggle.Click += (s, e) => ToggleBot();
-            botBtns.Controls.Add(btnEnv);
-            botBtns.Controls.Add(_btnBotToggle);
+            Button btnEnv = MakeBtn("Gist / .env", subtleBtn, gold, 92);
+            btnEnv.Click += (s, e) => OpenEnvFile();
+            Panel botCard = MakeCard(
+                "Discord Voice, Slash Commands & Gist Sync Bot",
+                out _botStatusLbl,
+                "● Offline",
+                cardBg,
+                muted,
+                _btnBotToggle, btnEnv
+            );
 
-            botCard.Controls.Add(botBtns);
-            botCard.Controls.Add(botTitle);
-            botCard.Controls.Add(_botStatusLbl);
-
-            controls.Controls.Add(webCard);
-            controls.Controls.Add(petCard);
-            controls.Controls.Add(botCard);
+            controls.Controls.Add(webCard, 0, 0);
+            controls.Controls.Add(petCard, 0, 1);
+            controls.Controls.Add(botCard, 0, 2);
 
             // Log area
             Panel logWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 4, 18, 14) };
@@ -302,10 +363,11 @@ namespace MakimaCompanionApp
         {
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open Launcher", null, (s, e) => RestoreFromTray());
+            menu.Items.Add("Run Online (GitHub Pages)", null, (s, e) => OpenUrl(LiveSiteUrl));
             menu.Items.Add("Start Local Stack", null, (s, e) => StartAllLocal());
             menu.Items.Add("Open Local Companion", null, (s, e) => OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"));
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Exit Makima Companion", null, (s, e) =>
+            menu.Items.Add("Exit Makima-san", null, (s, e) =>
             {
                 _forceClose = true;
                 Close();
@@ -314,7 +376,7 @@ namespace MakimaCompanionApp
             _trayIcon = new NotifyIcon
             {
                 Icon = appIcon,
-                Text = "Makima Companion · Local Suite",
+                Text = "Makima-san · Desktop Suite",
                 Visible = true,
                 ContextMenuStrip = menu
             };
