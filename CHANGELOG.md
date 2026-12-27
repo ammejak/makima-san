@@ -1,0 +1,51 @@
+# Changelog — Makima-san
+
+All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
+
+---
+
+## [v1.2.0] — 2026-12-27
+
+### Added
+- **Smart Memory Search (RAG):** Added zero-dependency client-side TF-IDF + cosine similarity + recency-boosted retrieval (`lib/smart-memory.js`) wired into the Multi-LLM brain (`lib/airi-standalone.js`), injecting only the top relevant past turns & facts per message to keep token usage flat.
+- **QLoRA Memory Fine-Tuning Kit (`lora-train/`):**
+  - 1-click **`Export LoRA .jsonl`** button inside **⚙️ Makima-san Settings** to export ChatML training pairs directly from browser memory.
+  - Local Python exporter (`lora-train/export_memory_jsonl.py`) for `discord-bot/memory.json` and web backups.
+  - Ready-to-run free Google Colab T4 notebook (`lora-train/colab_train_lora.ipynb`) using Unsloth (`Qwen2.5-3B-Instruct` / `Llama-3.2-3B-Instruct`) that exports `Q4_K_M` GGUF + Ollama `Modelfile` for 0-token weight-baked memory.
+- **Settings Toggle:** Added `Smart Memory Search (RAG — low-token relevant recall)` enable/disable checkbox in **⚙️ Makima-san Settings**.
+
+### Changed
+- **Unified Settings Hub:** Consolidated all AI brains, API keys, Multi-LLM & Beras-TTS, VTuber & MCP, and Discord Bot quick-launch controls into **⚙️ Makima-san Settings**, and decluttered the `⋯` More menu.
+- **Unified Branding & Graphics:** Updated `README.md`, `assets/makima-san-banner.svg`, `assets/architecture.png`, `beras-tts/train/colab_train_beras.ipynb`, and `MakimaLauncher.cs` to clean **Makima-san** branding.
+
+---
+
+## [v1.1.0] — 2026-12-27
+
+### Added
+- **Full Feature Toggles:** Added tick/untick enable/disable checkboxes in **⚙️ Makima-san Settings** for every subsystem (AI Brains, Voice/Beras-TTS, Vision, Stage Reactions, Touch Hotspots, VTuber & MCP, Discord Panel, GitHub Gist Sync, OBS Broadcast Overlay, Mind Loop, Profiles, Reminders, Slash Commands, and **🛑 Emergency Stop**).
+- **Autonomy, Social & Broadcast Features (`lib/miyoria-features.js`, `discord-bot/bot.js`):**
+  - **OBS Broadcast Overlay Mode (`?overlay=1`):** Transparent stage with typewriter subtitles, emotion dot, live status badge, and left-edge audio voice bars.
+  - **Per-User Profiles & Affinity:** Tracks nicknames, affinity (0–100), personal facts, and privacy opt-outs (`opt_out_dm`, `opt_out_proactive`) synced via GitHub Gist.
+  - **Reminders:** Add/list/clear reminders in Web or Discord (`/remind`) with live due-time notifications.
+  - **Autonomous Mind Loop & Talkativeness Ceiling:** Configurable `off` | `mention-only` | `quiet` | `normal` | `lively` modes + instant Emergency Stop.
+  - **Discord Slash Commands:** `/makima` (`talkativeness`, `toggle`, `stop`, `resume`, `status`), `/me`, and `/remind`.
+- **Per-User Discord Privacy Isolation:** Setting `OWNER_USER_ID` in `discord-bot/.env` isolates other users' chats into their own profile history so they never mix into or read the owner's private Web Gist memory.
+- **Protective `.gitignore`:** Blocks accidental commits of `.env`, `memory.json`, `local_memory.json`, `mcp_servers.json`, private keys, `node_modules/`, and `*.exe`.
+
+### Fixed & Hardened
+- **Windows Launcher DPI Clipping (`MakimaLauncher.cs`):** Rebuilt cards with responsive `TableLayoutPanel` + `FlowLayoutPanel` so zero buttons clip at any Windows DPI scaling; added **Run Online**, **OBS Overlay**, and **Gist / `.env`** buttons (`build_app.bat` → `MakimaSan.exe`).
+- **Security Hardening:**
+  - Replaced wildcard `*` CORS with strict origin allowlist and added SSRF blocking (`fetch_url` & `/proxy`) in `local-bridge/bridge.js`.
+  - Blocked serving dotfiles (`.env`, `.git`), backend folders, memory JSONs, and scripts/binaries (`403 Forbidden`) in `MakimaLauncher.cs`.
+  - Enforced Discord admin/owner authorization on `/makima` controls and restricted `allowedMentions` to prevent `@everyone`/`@here` pings.
+  - Enabled `sandbox: true`, origin-scoped media permissions, and navigation guards in `desktop-pet/main.js`.
+
+---
+
+## [v1.0.0] — 2026-12-27
+
+### Added
+- **Unified Repository (`ammejak/makima-san`):** Combined `makima-companion` (Gemini Live native audio, webcam vision, screen share watch-along, VTuber Suite, Electron Desktop Pet, Windows Launcher, Local MCP Bridge, Discord Voice Bot, GitHub Gist Sync) and `makima-companion-airi` (100% browser-standalone Multi-LLM studio, Multi-TTS lip-sync, Project AIRI WebSocket bridge, and `beras-tts` ultra-tiny Bahasa Melayu TTS) into one unified project.
+- **Live PWA Deployment:** Published to GitHub Pages (`gh-pages`) at `https://ammejak.github.io/makima-san/`.
+- **Visual Documentation:** Added custom SVG banner (`assets/makima-san-banner.svg`), system architecture visual (`assets/architecture.png`), feature tables, and upstream license credits (`MIT`).
