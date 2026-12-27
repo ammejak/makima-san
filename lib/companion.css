@@ -1563,3 +1563,67 @@ body.csm-pet .csm-act-btn {
   color: #c4b5fd;
   margin-right: 5px;
 }
+
+/* Decluttered Bottom Dock "More" Popover Menu */
+#csmMoreWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+#csmMoreMenu {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  min-width: 224px;
+  padding: 6px;
+  border-radius: 16px;
+  background: rgba(20, 11, 20, 0.96);
+  border: 1px solid var(--csm-line);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.68);
+  display: none;
+  flex-direction: column;
+  gap: 3px;
+  z-index: 10010;
+}
+#csmMoreMenu.open {
+  display: flex;
+}
+.csm-menu-item {
+  appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--csm-cream);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-family: var(--csm-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+.csm-menu-item:hover {
+  background: rgba(255, 207, 146, 0.14);
+}
+.csm-menu-item kbd {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(255, 207, 146, 0.14);
+  color: var(--csm-gold);
+  font-family: var(--csm-sans);
+}
+.csm-menu-item small {
+  font-size: 10px;
+  color: var(--csm-muted);
+}
+.csm-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: rgba(255, 228, 190, 0.12);
+}
