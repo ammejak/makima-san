@@ -7,6 +7,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -40,7 +41,10 @@ namespace MakimaCompanionApp
         private NotifyIcon _trayIcon;
         private bool _forceClose = false;
 
+        private const string CurrentVersion = "v1.2.2";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
+        private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
+        private const string ReleasesPageUrl = "https://github.com/ammejak/makima-san/releases/latest";
 
         private static readonly Dictionary<string, string> MimeTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -257,12 +261,15 @@ namespace MakimaCompanionApp
                 Anchor = AnchorStyles.Right,
                 Margin = new Padding(10, 4, 0, 0)
             };
+            Button btnUpdate = MakeBtn("Update", subtleBtn, gold, 76);
+            btnUpdate.Click += (s, e) => CheckForUpdatesAsync();
             Button btnRunOnline = MakeBtn("Run Online", Color.FromArgb(34, 62, 50), Color.FromArgb(167, 243, 208), 96);
             btnRunOnline.Click += (s, e) => OpenUrl(LiveSiteUrl);
             Button btnStartLocal = MakeBtn("Start Local", gold, Color.FromArgb(26, 12, 18), 98);
             btnStartLocal.Click += (s, e) => StartAllLocal();
             Button btnStopAll = MakeBtn("Stop All", subtleBtn, Color.FromArgb(252, 165, 165), 82);
             btnStopAll.Click += (s, e) => StopAllServices();
+            headBtns.Controls.Add(btnUpdate);
             headBtns.Controls.Add(btnRunOnline);
             headBtns.Controls.Add(btnStartLocal);
             headBtns.Controls.Add(btnStopAll);
@@ -364,6 +371,7 @@ namespace MakimaCompanionApp
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open Launcher", null, (s, e) => RestoreFromTray());
             menu.Items.Add("Run Online (GitHub Pages)", null, (s, e) => OpenUrl(LiveSiteUrl));
+            menu.Items.Add("Check for Updates", null, (s, e) => CheckForUpdatesAsync());
             menu.Items.Add("Start Local Stack", null, (s, e) => StartAllLocal());
             menu.Items.Add("Open Local Companion", null, (s, e) => OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"));
             menu.Items.Add(new ToolStripSeparator());
@@ -764,6 +772,71 @@ namespace MakimaCompanionApp
             }
             try { Process.Start("notepad.exe", "\"" + _envPath + "\""); }
             catch (Exception ex) { AppendLog("Could not open .env: " + ex.Message); }
+        }
+
+        private void CheckForUpdatesAsync()
+        {
+            AppendLog("Checking GitHub for updates (current: " + CurrentVersion + ")...");
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls;
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(LatestReleaseApiUrl);
+                    req.UserAgent = "MakimaSanLauncher/" + CurrentVersion;
+                    req.Accept = "application/vnd.github+json";
+                    req.Timeout = 8000;
+
+                    string json;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        json = sr.ReadToEnd();
+                    }
+
+                    Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+                    string latestTag = m.Success ? m.Groups[1].Value.Trim() : "";
+                    if (string.IsNullOrEmpty(latestTag))
+                    {
+                        AppendLog("Could not read latest release tag. Opening Releases page...");
+                        OpenUrl(ReleasesPageUrl);
+                        return;
+                    }
+
+                    if (string.Equals(latestTag, CurrentVersion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        AppendLog("Makima-san is up to date (" + CurrentVersion + ").");
+                        BeginInvoke(new Action(() =>
+                        {
+                            MessageBox.Show(
+                                "Makima-san is already up to date (" + CurrentVersion + ").",
+                                "Makima-san Update",
+                                MessageBoxButtons.OK,
+                                MessageBoxIcon.Information
+                            );
+                        }));
+                    }
+                    else
+                    {
+                        AppendLog("New release available: " + latestTag + " (you have " + CurrentVersion + ").");
+                        BeginInvoke(new Action(() =>
+                        {
+                            DialogResult r = MessageBox.Show(
+                                "A new Makima-san release is available: " + latestTag + " (current: " + CurrentVersion + ").\n\nOpen the GitHub Releases page to download the latest package?",
+                                "Makima-san Update Available",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information
+                            );
+                            if (r == DialogResult.Yes) OpenUrl(ReleasesPageUrl);
+                        }));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("Update check failed: " + ex.Message + " — opening Releases page.");
+                    OpenUrl(ReleasesPageUrl);
+                }
+            });
         }
 
         private void OpenUrl(string url)

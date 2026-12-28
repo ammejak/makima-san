@@ -29,6 +29,19 @@
 
 ---
 
+<!-- WHATS_NEW_START -->
+## What's New (`v1.2.2`)
+
+- **Discord Voice Call Crash Fix (`AbortError`):** Upgraded `@discordjs/voice` to `^0.19.0` with `@snazzah/davey` + `libsodium-wrappers` (Discord DAVE encryption) and crash-safe reconnect handling.
+- **Responsive Discord Call Input:** Sends `audioStreamEnd` when you pause speaking in VC so `gemini-live-1` replies immediately with voice in the call + text transcript.
+- **Slash Commands & Settings Toggle:** Added `/makima join` (with optional `movie` watch-along) and `/makima leave`, plus a **Discord Voice Call Input** checkbox in **⚙️ Makima-san Settings**.
+- **In-App Update Checker:** Added a 1-click **Update** button inside `MakimaSan.exe` to check for the latest GitHub Release.
+
+*Looking for older releases? See [`CHANGELOG.md`](CHANGELOG.md).*
+<!-- WHATS_NEW_END -->
+
+---
+
 ## Why Makima-san?
 
 Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVIDIA GPU just to say hello. **Makima-san** unifies everything — **Gemini Live**, **Multi-LLM + Beras-TTS**, **OBS Broadcast Overlay**, **Desktop Pet**, **Local MCP Tools**, and a **Discord Voice & Slash-Command Bot** — into a single lightweight codebase with **one unified Settings hub** that runs straight in your browser (GitHub Pages / PWA) or as a Windows desktop suite.
