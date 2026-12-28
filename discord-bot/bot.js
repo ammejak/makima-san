@@ -490,6 +490,7 @@ function createGeminiSession(guildId, textChannel, movieTitle = '') {
       const msg = JSON.parse(raw.toString());
       if (msg.setupComplete) {
         session.setupReady = true;
+        console.log(`[Gemini Live] Setup ready (${GEMINI_MODEL}, voice=${MAKIMA_VOICE})`);
         return;
       }
       const inTx = msg.serverContent?.inputTranscription?.text;
@@ -509,7 +510,7 @@ function createGeminiSession(guildId, textChannel, movieTitle = '') {
           const line = session.outText.trim();
           appendMemory('model', line);
           if (session.textChannel) {
-            session.textChannel.send(`**Makima:** ${line}`).catch(() => {});
+            session.textChannel.send(`**Makima-san:** ${line}`).catch(() => {});
           }
           session.outText = '';
         }
@@ -528,8 +529,12 @@ function createGeminiSession(guildId, textChannel, movieTitle = '') {
     }
   });
 
-  ws.on('close', () => { session.setupReady = false; });
-  ws.on('error', (err) => { console.error('Gemini Live WS error:', err.message); });
+  ws.on('close', (code, reasonBuf) => {
+    const reason = reasonBuf ? reasonBuf.toString('utf8') : '';
+    console.warn(`[Gemini Live] Closed (code=${code}${reason ? `, reason=${reason}` : ''})`);
+    session.setupReady = false;
+  });
+  ws.on('error', (err) => { console.error('[Gemini Live] WS error:', err.message); });
 
   sessions.set(guildId, session);
   return session;
@@ -545,11 +550,13 @@ function attachVoiceReceiver(session) {
       end: { behavior: EndBehaviorType.AfterSilence, duration: 900 }
     });
     const decoder = new prism.opus.Decoder({ rate: 48000, channels: 2, frameSize: 960 });
+    let sentAudio = false;
     opusStream.pipe(decoder);
 
     decoder.on('data', (pcm48) => {
       if (!session.setupReady || session.ws.readyState !== WebSocket.OPEN) return;
       const pcm16 = discord48kStereoTo16kMono(pcm48);
+      sentAudio = true;
       session.ws.send(JSON.stringify({
         realtimeInput: {
           audio: {
@@ -562,11 +569,66 @@ function attachVoiceReceiver(session) {
 
     const cleanup = () => {
       session.subscriptions.delete(userId);
-      decoder.destroy();
+      if (sentAudio && session.setupReady && session.ws.readyState === WebSocket.OPEN) {
+        try {
+          session.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+        } catch {}
+      }
+      try { decoder.destroy(); } catch {}
     };
-    opusStream.on('end', cleanup);
-    opusStream.on('error', cleanup);
+    opusStream.once('end', cleanup);
+    opusStream.once('close', cleanup);
+    opusStream.on('error', (err) => {
+      console.warn('[Voice RX] Opus stream error:', err.message);
+      cleanup();
+    });
+    decoder.on('error', (err) => {
+      console.warn('[Voice RX] Decoder error:', err.message);
+      cleanup();
+    });
   });
+}
+
+async function joinVoiceForChannel(guild, vc, textChannel, movieTitle = '') {
+  const st = loadStore();
+  if (st.miyoriaSettings.enableDiscordVoiceCall === false) {
+    throw new Error('Discord Voice Call Input is disabled in Makima-san Settings (`/makima toggle`).');
+  }
+  await pullFromGist();
+  destroySession(guild.id);
+  const session = createGeminiSession(guild.id, textChannel, movieTitle);
+  const connection = joinVoiceChannel({
+    channelId: vc.id,
+    guildId: vc.guild.id,
+    adapterCreator: vc.guild.voiceAdapterCreator,
+    selfDeaf: false
+  });
+  session.connection = connection;
+  connection.on('error', (err) => {
+    console.warn('[Voice] Connection error:', err.message);
+  });
+  connection.on(VoiceConnectionStatus.Disconnected, async () => {
+    try {
+      await Promise.race([
+        entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
+        entersState(connection, VoiceConnectionStatus.Connecting, 5_000)
+      ]);
+    } catch {
+      console.warn('[Voice] Disconnected permanently; cleaning up session.');
+      destroySession(guild.id);
+    }
+  });
+  connection.subscribe(session.player);
+  try {
+    await entersState(connection, VoiceConnectionStatus.Ready, 25_000);
+  } catch (err) {
+    destroySession(guild.id);
+    throw new Error(
+      'Voice handshake timed out. Run `npm install` inside `discord-bot/` (installs `@discordjs/voice` v0.19 + `@snazzah/davey` + `libsodium-wrappers`) and check firewall/UDP access.'
+    );
+  }
+  attachVoiceReceiver(session);
+  return { session, store: loadStore() };
 }
 
 function destroySession(guildId) {
@@ -727,11 +789,18 @@ function buildSlashCommands() {
                 { name: 'Per-User Profiles & Affinity', value: 'enableProfiles' },
                 { name: 'Reminders', value: 'enableReminders' },
                 { name: 'OBS Broadcast Overlay', value: 'enableObsOverlay' },
+                { name: 'Discord Voice Call Input', value: 'enableDiscordVoiceCall' },
                 { name: 'Discord Slash Commands', value: 'enableSlashCommands' }
               )
           )
           .addBooleanOption(o => o.setName('enabled').setDescription('Enable (true) or Disable (false)').setRequired(true))
       )
+      .addSubcommand(s =>
+        s.setName('join')
+          .setDescription('Join your current Discord voice call so your call audio is an input to Makima-san')
+          .addStringOption(o => o.setName('movie').setDescription('Optional movie/show title for watch-along'))
+      )
+      .addSubcommand(s => s.setName('leave').setDescription('Leave the current Discord voice call and sync memory'))
       .addSubcommand(s => s.setName('stop').setDescription('Emergency stop: silence Makima-san & leave voice immediately'))
       .addSubcommand(s => s.setName('resume').setDescription('Resume normal operation after an emergency stop'))
       .addSubcommand(s => s.setName('status').setDescription('Show feature flags, memory stats, and sync status'))
@@ -924,6 +993,28 @@ client.on('interactionCreate', async (interaction) => {
   }
 
   if (name === 'makima') {
+    if (sub === 'join') {
+      if (!interaction.guild) return interaction.reply({ content: 'Use `/makima join` inside a server while in a voice channel.', ephemeral: true });
+      const vc = interaction.member?.voice?.channel;
+      if (!vc) return interaction.reply({ content: 'Join a Discord voice channel first, then run `/makima join`.', ephemeral: true });
+      await interaction.deferReply();
+      try {
+        const movie = interaction.options.getString('movie') || '';
+        const { store: st } = await joinVoiceForChannel(interaction.guild, vc, interaction.channel, movie);
+        return interaction.editReply(
+          movie
+            ? `Joined **${vc.name}** for watch-along (**${movie}**) · loaded ${st.memory.length} msgs & ${st.facts.length} facts. Speak in the call anytime.`
+            : `Joined **${vc.name}** · loaded ${st.memory.length} msgs & ${st.facts.length} facts. Speak in the call whenever you’re ready.`
+        );
+      } catch (err) {
+        return interaction.editReply(`Could not join **${vc.name}**: ${err.message}`);
+      }
+    }
+    if (sub === 'leave') {
+      if (!interaction.guild) return interaction.reply({ content: 'Not in a server voice channel.', ephemeral: true });
+      destroySession(interaction.guild.id);
+      return interaction.reply('Left the voice channel and synced memory.');
+    }
     if (sub !== 'status' && !canManageMiyo(interaction)) {
       return interaction.reply({ content: 'Only server admins (Manage Server) or the configured bot owner can change Makima-san controls.', ephemeral: true });
     }
@@ -1031,26 +1122,21 @@ client.on('messageCreate', async (message) => {
     if (!vc) {
       return message.reply('Join a Discord voice channel first, then run `!join` or `!watch <movie>`.');
     }
-    await pullFromGist();
-    destroySession(message.guild.id);
-    const session = createGeminiSession(message.guild.id, message.channel, cmd === 'watch' ? (arg || 'our movie') : '');
-    const connection = joinVoiceChannel({
-      channelId: vc.id,
-      guildId: vc.guild.id,
-      adapterCreator: vc.guild.voiceAdapterCreator,
-      selfDeaf: false
-    });
-    session.connection = connection;
-    connection.subscribe(session.player);
-    await entersState(connection, VoiceConnectionStatus.Ready, 15_000);
-    attachVoiceReceiver(session);
-
-    const st = loadStore();
-    return message.reply(
-      cmd === 'watch'
-        ? `Joined **${vc.name}** for movie watch-along${arg ? ` (**${arg}**)` : ''} (loaded ${st.memory.length} msgs & ${st.facts.length} facts).`
-        : `Joined **${vc.name}** (loaded ${st.memory.length} msgs & ${st.facts.length} facts). Speak whenever you’re ready.`
-    );
+    try {
+      const { store: st } = await joinVoiceForChannel(
+        message.guild,
+        vc,
+        message.channel,
+        cmd === 'watch' ? (arg || 'our movie') : ''
+      );
+      return message.reply(
+        cmd === 'watch'
+          ? `Joined **${vc.name}** for movie watch-along${arg ? ` (**${arg}**)` : ''} (loaded ${st.memory.length} msgs & ${st.facts.length} facts).`
+          : `Joined **${vc.name}** (loaded ${st.memory.length} msgs & ${st.facts.length} facts). Speak in the call whenever you’re ready.`
+      );
+    } catch (err) {
+      return message.reply(`Could not join **${vc.name}**: ${err.message}`);
+    }
   }
 
   if (cmd === 'leave') {
@@ -1119,6 +1205,14 @@ client.on('messageCreate', async (message) => {
       return message.reply('Could not reach Gemini right now: ' + err.message);
     }
   }
+});
+
+client.on('error', (err) => {
+  console.error('[Discord Client] Error:', err?.message || err);
+});
+
+process.on('unhandledRejection', (err) => {
+  console.error('[Bot] Unhandled rejection:', err?.message || err);
 });
 
 client.login(DISCORD_TOKEN);
