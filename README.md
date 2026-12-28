@@ -15,6 +15,16 @@
   <img src="https://img.shields.io/badge/TTS-Beras--TTS%20(BM)%20%7C%20ElevenLabs%20%7C%20OpenAI-2b121d?style=for-the-badge" alt="Multi-TTS">
 </p>
 
+<p>
+  <a href="https://ammejak.github.io/makima-san/">Live Web App</a> ·
+  <a href="https://github.com/ammejak/makima-san/releases">Downloads &amp; Releases</a> ·
+  <a href="#architecture-at-a-glance">Architecture</a> ·
+  <a href="#what-makima-san-does">Features</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="#credits-upstream-projects--licenses">Credits</a>
+</p>
+
 </div>
 
 ---
@@ -99,17 +109,22 @@ Makima-san is hardened for safe local and public use:
 makima-san/
 ├── index.html                 # Main 2.5D Companion & Studio entry point (PWA)
 ├── manifest.json              # PWA manifest
-├── assets/                    # README banner & visual assets
+├── CHANGELOG.md               # Release patch notes (v1.0.0 – v1.2.1+)
+├── assets/                    # README banner & system architecture PNG
+├── docs/                      # Setup & feature guides (iOS/Laptop, Multi-LLM & Voice)
+├── .github/workflows/         # Automated Windows EXE & ZIP release packaging
 ├── lib/
 │   ├── app.js, renderer.js…   # 2.5D WebGL PSD auto-rigging & physics engine
 │   ├── csm-stage.js           # Special Division 4 stage UI, outfits, reactions & More menu
-│   ├── gemini-companion.js    # Gemini Live native audio, vision, tools, Gist sync & Settings
+│   ├── smart-memory.js        # Client-side Smart Memory RAG & LoRA .jsonl exporter
+│   ├── gemini-companion.js    # Unified Settings Hub, Gemini Live, vision, tools & Gist sync
 │   ├── airi-standalone.js     # Standalone Multi-LLM brain, Multi-TTS lip-sync & voice loop
-│   ├── airi-bridge.js         # Project AIRI (@proj-airi/server-sdk) WebSocket bridge
+│   ├── airi-bridge.js         # Optional External WebSocket Bridge (:6121)
 │   ├── miyoria-features.js    # OBS Broadcast Overlay, Profiles, Reminders, Mind Loop & Toggles
 │   └── vtuber-suite.js        # Local LLM/TTS, Twitch chat, Multi-character & MCP UI
 ├── beras-tts/                 # Ultra-tiny Bahasa Melayu neural/DSP TTS + Colab training
-├── discord-bot/               # Discord Voice, Slash Commands, Mind Loop & Gist Sync bot
+├── lora-train/                # Free Colab QLoRA memory fine-tuning kit + JSONL exporter
+├── discord-bot/               # Discord Voice, Slash Commands (/makima, /me, /remind) & Gist Sync
 ├── local-bridge/              # Hardened local MCP stdio bridge & allowlisted AI/TTS proxy
 ├── desktop-pet/               # Transparent Electron Desktop Pet
 ├── MakimaLauncher.cs          # Windows Desktop & Online Suite launcher (build_app.bat → MakimaSan.exe)
@@ -118,14 +133,27 @@ makima-san/
 
 ---
 
+## Documentation
+
+| Guide | What it covers |
+| :--- | :--- |
+| **[`CHANGELOG.md`](CHANGELOG.md)** | Full release patch notes for `v1.0.0`, `v1.1.0`, `v1.2.0`, and `v1.2.1` |
+| **[`docs/IOS_AND_LAPTOP.md`](docs/IOS_AND_LAPTOP.md)** | Installing & running Makima-san on iPhone/iPad (PWA) and laptops |
+| **[`docs/MULTI_LLM_AND_VOICE.md`](docs/MULTI_LLM_AND_VOICE.md)** | Multi-LLM providers, TTS lip-sync, voice chat, and External WS Bridge |
+| **[`beras-tts/README.md`](beras-tts/README.md)** | Ultra-tiny (~30 KB) Bahasa Melayu TTS lab & free Colab training |
+| **[`lora-train/README.md`](lora-train/README.md)** | Free Colab QLoRA fine-tuning to bake memory into local Ollama models |
+| **[`discord-bot/README.md`](discord-bot/README.md)** | Discord voice/text bot setup, slash commands, and GitHub Gist sync |
+
+---
+
 ## Quick Start
 
 ### 1. Run Online (Zero Install)
 Open **https://ammejak.github.io/makima-san/** in Chrome, Edge, or Safari (installable as a PWA).
-- Click **⚙️ Settings** to add a Gemini API key, configure **GitHub Gist Sync**, or tick/untick any feature.
-- Or click **`⋯` → `AIRI Studio`** to use OpenRouter, OpenAI, Groq, DeepSeek, Ollama, ElevenLabs, or **Beras-TTS (Bahasa Melayu)**.
+- Click **⚙️ Makima-san Settings** (or `⋯` → `⚙️ All Settings & Brains`) to add your Gemini API key, switch to **Multi-LLM & Beras-TTS**, configure **GitHub Gist Sync**, or tick/untick any feature.
 
 ### 2. Run Locally (Windows Desktop Suite)
+Download **`Makima-san-Windows-*.zip`** or **`MakimaSan-*.exe`** from **[Releases](https://github.com/ammejak/makima-san/releases)** — or build locally:
 ```bat
 build_app.bat
 MakimaSan.exe
@@ -133,15 +161,17 @@ MakimaSan.exe
 Click **Run Online**, **Start Local**, **OBS Overlay**, **Desktop Pet**, or **Gist / `.env`** right from the launcher.
 
 ### 3. Run the Discord Bot
+Download **`Makima-san-Discord-Bot-*.zip`** from **[Releases](https://github.com/ammejak/makima-san/releases)** or run from source:
 ```bash
 cd discord-bot
-cp .env.example .env   # Add DISCORD_TOKEN, GEMINI_API_KEY, and optional GITHUB_TOKEN + GIST_ID
+cp .env.example .env   # Add DISCORD_TOKEN, GEMINI_API_KEY, OWNER_USER_ID, and optional GITHUB_TOKEN + GIST_ID
 npm install
 npm start
 ```
 
-### 4. Try Beras-TTS (Bahasa Melayu)
-Open [`beras-tts/demo.html`](beras-tts/demo.html) or select **Beras-TTS** inside **`⋯` → `AIRI Studio` → `Voice & Mic`**. See [`beras-tts/README.md`](beras-tts/README.md) to train your own ~30 KB Malay voice on free Google Colab.
+### 4. Try Beras-TTS (Bahasa Melayu) & QLoRA Memory Training
+- **Beras-TTS:** Open [`beras-tts/demo.html`](beras-tts/demo.html) or select **Beras-TTS** inside **⚙️ Settings → `🧠 Multi-LLM & Beras-TTS` → `Voice & Mic`**.
+- **QLoRA Training:** Click **`Export LoRA .jsonl`** in **⚙️ Settings** and follow [`lora-train/README.md`](lora-train/README.md).
 
 ---
 
