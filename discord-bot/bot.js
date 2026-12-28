@@ -1096,6 +1096,7 @@ client.on('messageCreate', async (message) => {
   // Direct Message chat with Makima-san (no prefix needed!)
   if (isDM && !content.startsWith(PREFIX)) {
     if (store.profiles[message.author.id]?.optOutDM) return;
+    if (store.channelModes[message.channel.id] === 'off') return;
     if (!content && !imgAttachment) return;
     try {
       await message.channel.sendTyping();
