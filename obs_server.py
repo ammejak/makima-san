@@ -22,11 +22,103 @@ FEATURES = ['tracking', 'state', 'model']
 MAX_TRACKING_BYTES = 8192
 MAX_STATE_BYTES = 512 * 1024
 MAX_MODEL_BYTES = 128 * 1024 * 1024
+MAX_ENV_BYTES = 64 * 1024
 MAX_CLIENTS = 16
+ENV_PATH = Path(ROOT) / 'discord-bot' / '.env'
+ENV_EXAMPLE_PATH = Path(ROOT) / 'discord-bot' / '.env.example'
+ENV_KEYS = (
+    'DISCORD_TOKEN', 'GEMINI_API_KEY', 'GITHUB_TOKEN', 'GIST_ID', 'OWNER_USER_ID',
+    'GEMINI_LIVE_MODEL', 'MAKIMA_LANGUAGE', 'MAKIMA_VOICE', 'COMMAND_PREFIX',
+    'ENABLE_MIND_LOOP', 'MIND_LOOP_MINUTES', 'ENABLE_PROFILES',
+    'ENABLE_REMINDERS', 'ENABLE_SLASH_COMMANDS', 'TALKATIVENESS_MODE',
+)
+ENV_KEY_SET = set(ENV_KEYS)
+ENV_SECRET_KEYS = {k for k in ENV_KEYS if 'TOKEN' in k or 'KEY' in k}
 RANGES = {key: (-1, 1) for key in ('ax', 'ay', 'az', 'ex', 'ey')}
 RANGES.update({key: (0, 1) for key in ('eL', 'eR', 'mo')})
 OPTIONAL_RANGES = {'br': (-1, 1), 'mf': (-1, 1), 'mw': (-1, 1), 'mic': (0, 1), 'micw': (-1, 1)}
 MODEL_ID = re.compile(r'^[0-9a-f]{1,16}-[0-9a-f]{1,8}-[0-9a-f]{1,8}$')
+ENV_LOCK = threading.Lock()
+
+
+def _parse_env_lines(text):
+    values = {}
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith('#') or '=' not in s:
+            continue
+        k, v = s.split('=', 1)
+        k = k.strip()
+        if k in ENV_KEY_SET:
+            values[k] = v.strip()
+    return values
+
+
+def _mask_secret(value):
+    if not value:
+        return ''
+    return ('*' * 8 + value[-4:]) if len(value) > 6 else ('*' * 8)
+
+
+def _is_masked_or_empty(value):
+    return not value or '*' in value or '•' in value
+
+
+def read_env_payload():
+    with ENV_LOCK:
+        exists = ENV_PATH.is_file()
+        defaults = _parse_env_lines(ENV_EXAMPLE_PATH.read_text('utf-8')) if ENV_EXAMPLE_PATH.is_file() else {}
+        current = _parse_env_lines(ENV_PATH.read_text('utf-8')) if exists else {}
+    values = {}
+    secrets_set = {}
+    for k in ENV_KEYS:
+        raw = current.get(k, '' if k in ENV_SECRET_KEYS else defaults.get(k, ''))
+        if k in ENV_SECRET_KEYS:
+            secrets_set[k] = bool(raw)
+            values[k] = _mask_secret(raw)
+        else:
+            values[k] = raw
+    return {'exists': exists, 'values': values, 'secretsSet': secrets_set}
+
+
+def write_env_payload(payload):
+    if not isinstance(payload, dict):
+        raise ValueError('Invalid env payload')
+    incoming = payload.get('values') if isinstance(payload.get('values'), dict) else payload
+    with ENV_LOCK:
+        if ENV_PATH.is_file():
+            lines = ENV_PATH.read_text('utf-8').splitlines()
+        elif ENV_EXAMPLE_PATH.is_file():
+            lines = ENV_EXAMPLE_PATH.read_text('utf-8').splitlines()
+        else:
+            lines = []
+        updates = {}
+        for k in ENV_KEYS:
+            if k not in incoming:
+                continue
+            val = str(incoming[k] if incoming[k] is not None else '').replace('\r', '').replace('\n', '').strip()
+            if k in ENV_SECRET_KEYS and _is_masked_or_empty(val):
+                continue
+            updates[k] = val
+        seen = set()
+        new_lines = []
+        for line in lines:
+            s = line.strip()
+            if s and not s.startswith('#') and '=' in s:
+                k = s.split('=', 1)[0].strip()
+                if k in updates:
+                    new_lines.append(f'{k}={updates[k]}')
+                    seen.add(k)
+                    continue
+            new_lines.append(line)
+        for k in ENV_KEYS:
+            if k in updates and k not in seen:
+                new_lines.append(f'{k}={updates[k]}')
+        ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
+        ENV_PATH.write_text('\n'.join(new_lines) + '\n', encoding='utf-8')
+    res = read_env_payload()
+    res['ok'] = True
+    return res
 
 for ext, mime in {'.wasm': 'application/wasm', '.data': 'application/octet-stream',
                   '.binarypb': 'application/octet-stream', '.psd': 'application/octet-stream',
@@ -261,6 +353,11 @@ class Handler(SimpleHTTPRequestHandler):
                 self.send_empty()
             elif path == '/model':
                 self.receive_model()
+            elif path == '/api/env':
+                body = self.read_body(MAX_ENV_BYTES, 'application/json')
+                if body is None:
+                    return
+                self.send_json(200, write_env_payload(loads(body)))
             else:
                 self.send_error(404)
         except (ValueError, UnicodeDecodeError, OverflowError, RecursionError):
@@ -299,6 +396,8 @@ class Handler(SimpleHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == '/relay-info':
             self.send_json(200, hub.info())
+        elif path == '/api/env':
+            self.send_json(200, read_env_payload())
         elif path == '/state/current':
             state = hub.state
             if state:

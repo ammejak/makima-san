@@ -22,7 +22,7 @@ const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_MODEL = process.env.GEMINI_LIVE_MODEL || 'models/gemini-live-1';
 const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite').replace(/^models\//, '');
 const MAKIMA_LANGUAGE = process.env.MAKIMA_LANGUAGE || 'English';
-const MAKIMA_VOICE = process.env.MAKIMA_VOICE || 'Eris';
+const MAKIMA_VOICE = process.env.MAKIMA_VOICE || 'Kore';
 const PREFIX = process.env.COMMAND_PREFIX || '!';
 
 // Optional Private GitHub Gist sync (shares memory & settings simultaneously with the website!)
@@ -707,12 +707,10 @@ async function replyViaGeminiText(promptText, imgAttachment, activeUserId = null
 const intents = [
   GatewayIntentBits.Guilds,
   GatewayIntentBits.GuildMessages,
+  GatewayIntentBits.MessageContent,
   GatewayIntentBits.DirectMessages,
   GatewayIntentBits.GuildVoiceStates
 ];
-if (process.env.ENABLE_MESSAGE_CONTENT === '1') {
-  intents.push(GatewayIntentBits.MessageContent);
-}
 const client = new Client({
   intents,
   partials: [Partials.Channel],
