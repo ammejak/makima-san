@@ -971,11 +971,30 @@ namespace MakimaCompanionApp
             try
             {
                 string rawPath = req.Url.AbsolutePath;
-                if (rawPath.Equals("/api/env", StringComparison.Ordinal) || rawPath.Equals("/api/persona", StringComparison.Ordinal))
+                if (rawPath.Equals("/api/env", StringComparison.Ordinal) ||
+                    rawPath.Equals("/api/persona", StringComparison.Ordinal) ||
+                    rawPath.Equals("/api/live-key", StringComparison.Ordinal))
                 {
                     if (!IsSameLocalOrigin(req))
                     {
                         res.StatusCode = 403;
+                        return;
+                    }
+                    if (rawPath.Equals("/api/live-key", StringComparison.Ordinal))
+                    {
+                        if (req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string rawKey = "";
+                            lock (_fileLock)
+                            {
+                                Dictionary<string, string> cur = ParseEnvFile(_envPath);
+                                cur.TryGetValue("GEMINI_API_KEY", out rawKey);
+                            }
+                            if (IsPlaceholderSecret(rawKey)) rawKey = "";
+                            WriteJsonResponse(res, 200, "{\"apiKey\":\"" + JsonEscape(rawKey ?? "") + "\"}");
+                            return;
+                        }
+                        res.StatusCode = 405;
                         return;
                     }
                     if (rawPath.Equals("/api/env", StringComparison.Ordinal))

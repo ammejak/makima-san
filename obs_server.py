@@ -469,6 +469,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(200, hub.info())
         elif path == '/api/env':
             self.send_json(200, read_env_payload())
+        elif path == '/api/live-key':
+            with ENV_LOCK:
+                cur = _parse_env_lines(ENV_PATH.read_text('utf-8')) if ENV_PATH.is_file() else {}
+            raw_k = cur.get('GEMINI_API_KEY', '')
+            self.send_json(200, {'apiKey': '' if _is_placeholder_secret(raw_k) else raw_k})
         elif path == '/api/persona':
             self.send_json(200, read_persona_payload())
         elif path == '/state/current':

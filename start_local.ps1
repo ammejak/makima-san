@@ -192,6 +192,18 @@ try {
         $Res.OutputStream.Write($Buf, 0, $Buf.Length)
         continue
       }
+      if ($UrlPath -eq '/api/live-key' -and $Req.HttpMethod -eq 'GET') {
+        $CurMap = Parse-EnvMap $EnvPath
+        $RawKey = if ($CurMap.ContainsKey('GEMINI_API_KEY')) { $CurMap['GEMINI_API_KEY'] } else { '' }
+        if ($RawKey -and $RawKey.Trim().ToLowerInvariant().StartsWith('your_')) { $RawKey = '' }
+        $Payload = @{ apiKey = $RawKey } | ConvertTo-Json -Compress
+        $Res.ContentType = 'application/json; charset=utf-8'
+        $Res.Headers.Add('Cache-Control', 'no-store')
+        $Buf = [System.Text.Encoding]::UTF8.GetBytes($Payload)
+        $Res.ContentLength64 = $Buf.Length
+        $Res.OutputStream.Write($Buf, 0, $Buf.Length)
+        continue
+      }
       if ($UrlPath -eq '/api/persona') {
         if ($Req.HttpMethod -eq 'GET') {
           $Payload = Get-PersonaPayload | ConvertTo-Json -Depth 4 -Compress

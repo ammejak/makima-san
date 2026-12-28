@@ -662,8 +662,9 @@ function writePlaybackChunk(session, stereo48) {
   out.write(stereo48);
 }
 
-function openGeminiWebSocket(session) {
+function openGeminiWebSocket(session, modelOverride = '') {
   const rt = getRuntimeConfig();
+  const activeModel = modelOverride ? normalizeLiveModel(modelOverride) : rt.geminiLiveModel;
   const apiKey = rt.geminiApiKey || GEMINI_API_KEY;
   const url =
     'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' +
@@ -678,6 +679,7 @@ function openGeminiWebSocket(session) {
 
   const ws = new WebSocket(url);
   session.ws = ws;
+  session.activeModel = activeModel;
   session.setupReady = false;
   session.intentionalClose = false;
   session.isSpeaking = false;
@@ -693,7 +695,7 @@ function openGeminiWebSocket(session) {
 
     ws.send(JSON.stringify({
       setup: {
-        model: cfg.geminiLiveModel,
+        model: activeModel,
         generationConfig: {
           responseModalities: ['AUDIO'],
           speechConfig
@@ -719,7 +721,7 @@ function openGeminiWebSocket(session) {
         session.setupReady = true;
         session.isSpeaking = false;
         session.isResponding = false;
-        console.log(`[Gemini Live] Setup ready (model=${cfg.geminiLiveModel}, voice=${cfg.makimaVoice}, lang=${cfg.makimaLanguage})`);
+        console.log(`[Gemini Live] Setup ready (model=${activeModel}, voice=${cfg.makimaVoice}, lang=${cfg.makimaLanguage})`);
         return;
       }
 
@@ -799,16 +801,30 @@ function openGeminiWebSocket(session) {
     session.setupReady = false;
     session.isSpeaking = false;
     session.isResponding = false;
-    if (!session.intentionalClose && session.textChannel) {
-      if (code === 1011 || /quota|resource_exhausted|rate.?limit|billing/i.test(reason)) {
-        session.textChannel.send(
-          `⚠️ **Gemini Live disconnected: API quota exceeded (${code || 1011})**${reason ? ` — _${reason}_` : ''}. ` +
-          'Check your Gemini API quota/billing or switch `GEMINI_LIVE_MODEL` in Web Settings, then run `!resetvc` (or `!leave` & `!join`).'
-        ).catch(() => {});
-      } else if (code && code !== 1000 && code !== 1005) {
-        session.textChannel.send(
-          `⚠️ **Gemini Live disconnected (code=${code}${reason ? `: ${reason}` : ''}).** Run \`!resetvc\` (or \`!leave\` & \`!join\`) to reconnect.`
-        ).catch(() => {});
+    if (!session.intentionalClose) {
+      const isQuota = code === 1011 || /quota|resource_exhausted|rate.?limit|billing/i.test(reason);
+      if (isQuota && activeModel === 'models/gemini-live-1' && !session.usedQuotaFallback) {
+        session.usedQuotaFallback = true;
+        if (session.textChannel) {
+          session.textChannel.send(
+            `⚠️ **Gemini Live disconnected: API quota exceeded (${code || 1011})** on \`models/gemini-live-1\`. ` +
+            'Automatically switching this VC session to `models/gemini-3.8-live` (you can also update `GEMINI_LIVE_MODEL` in Web Settings)…'
+          ).catch(() => {});
+        }
+        openGeminiWebSocket(session, 'models/gemini-3.8-live');
+        return;
+      }
+      if (session.textChannel) {
+        if (isQuota) {
+          session.textChannel.send(
+            `⚠️ **Gemini Live disconnected: API quota exceeded (${code || 1011})**${reason ? ` — _${reason}_` : ''}. ` +
+            'Check your Gemini API quota/billing or switch `GEMINI_LIVE_MODEL` in Web Settings, then run `!resetvc` (or `!leave` & `!join`).'
+          ).catch(() => {});
+        } else if (code && code !== 1000 && code !== 1005) {
+          session.textChannel.send(
+            `⚠️ **Gemini Live disconnected (code=${code}${reason ? `: ${reason}` : ''}).** Run \`!resetvc\` (or \`!leave\` & \`!join\`) to reconnect.`
+          ).catch(() => {});
+        }
       }
     }
   });
@@ -1002,6 +1018,7 @@ function resetVoiceSession(guildId, textChannel = null) {
   s.isSpeaking = false;
   s.isResponding = false;
   s.isPlaying = false;
+  s.usedQuotaFallback = false;
   s.subscriptions.clear();
   try { s.player.stop(true); } catch {}
   s.pcmOut = null;
