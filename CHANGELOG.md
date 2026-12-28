@@ -6,11 +6,11 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ## [v1.2.2] — 2026-12-28
 
-### Fixed & Added
-- **Discord Voice Call Crash Fix (`AbortError`):** Upgraded `@discordjs/voice` to `^0.19.0` and added `@snazzah/davey` + `libsodium-wrappers` in `discord-bot/package.json` for Discord DAVE/AEAD voice encryption, with resilient `joinVoiceForChannel()` reconnect/error handling and global crash guards in `discord-bot/bot.js`.
-- **Responsive Discord Call Input:** Sends `realtimeInput: { audioStreamEnd: true }` when a speaker pauses in VC so `gemini-live-1` replies immediately with voice in the call + text transcript.
-- **Slash Commands & Settings Toggle:** Added `/makima join` (with optional `movie` watch-along) and `/makima leave` slash commands, plus a **`Discord Voice Call Input (!join / /makima join)`** enable/disable checkbox in **⚙️ Makima-san Settings**.
-- **Repo Organization:** Moved scattered root guides into `docs/`, removed tracked `__pycache__`, and polished `README.md` with Quick Navigation and a Documentation index.
+### Fixed & Changed
+- Fixed Discord VC turn-2 silence, mid-sentence voice cutoffs, and Spanish language drift.
+- Added Discord text warnings for Gemini Live quota errors (`code=1011`) and replaced invalid `Eris` voice fallback with `Fola`.
+- Unified Web & Discord settings into a single local `.env` Web UI panel + `persona.json` editor (no Gist required).
+- Simplified the Windows EXE launcher UI and cleaned up release packaging.
 
 ---
 

@@ -7,9 +7,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing git tag to build & attach packages to (e.g. v1.2.0)'
+        description: 'Release tag to build & package (e.g. v1.2.2)'
         required: true
-        default: 'v1.2.0'
+        default: 'v1.2.2'
+      draft:
+        description: 'Create/keep release as a Draft for local testing before publishing'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -18,47 +23,69 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - name: Resolve target tag
+      - name: Resolve target tag & checkout ref
         id: meta
         shell: pwsh
         run: |
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
             $tag = "${{ github.event.inputs.tag }}"
+            $isDraft = "${{ github.event.inputs.draft }}".ToLower()
+            $checkoutRef = if ($isDraft -eq "true") { "${{ github.ref_name }}" } else { $tag }
           } else {
             $tag = "${{ github.ref_name }}"
+            $isDraft = "false"
+            $checkoutRef = $tag
           }
           echo "tag=$tag" >> $env:GITHUB_OUTPUT
+          echo "draft=$isDraft" >> $env:GITHUB_OUTPUT
+          echo "checkout_ref=$checkoutRef" >> $env:GITHUB_OUTPUT
 
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ steps.meta.outputs.tag }}
+          ref: ${{ steps.meta.outputs.checkout_ref }}
 
       - name: Build MakimaSan.exe
         shell: cmd
         run: call build_app.bat
 
-      - name: Package Windows Suite & Discord Bot ZIPs
+      - name: Package Windows Suite & Discord Bot ZIPs (Clean, No Secrets)
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
+          if (Test-Path dist) { Remove-Item -Recurse -Force dist }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item MakimaSan.exe "dist/MakimaSan-$tag.exe"
 
-          # Full Windows Suite ZIP (excludes .git, dist, node_modules, secrets)
+          # Full Windows Suite ZIP (excludes .git, dist, node_modules, stale files, and any local secrets)
           $stage = "dist/Makima-san-$tag"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          $excludeTop = @('.git', '.github', 'dist', 'node_modules', 'persona.json', 'memory.json', 'local_memory.json', 'mcp_servers.json', '.env')
           $items = Get-ChildItem -Force | Where-Object {
-            $_.Name -notin @('.git', '.github', 'dist', 'node_modules') -and
-            $_.Name -notlike '*.pyc'
+            $_.Name -notin $excludeTop -and
+            $_.Name -notlike '*.pyc' -and
+            $_.Name -notlike '*.log'
           }
           foreach ($item in $items) {
             Copy-Item $item.FullName -Destination $stage -Recurse -Force
           }
+          # Scrub any nested secrets, caches, or node_modules inside staged subdirectories
+          Get-ChildItem -Path $stage -Recurse -Force | Where-Object {
+            $_.Name -in @('node_modules', '__pycache__', '.env', 'persona.json', 'memory.json', 'local_memory.json', 'mcp_servers.json') -or
+            $_.Name -like '*.pyc' -or
+            $_.Name -like '*.log'
+          } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
           Compress-Archive -Path "$stage/*" -DestinationPath "dist/Makima-san-Windows-$tag.zip" -Force
 
-          # Clean Discord Bot ZIP for free 24/7 hosts (Pella, Bot-Hosting, FalixNodes)
-          Compress-Archive -Path "discord-bot/bot.js", "discord-bot/package.json", "discord-bot/.env.example", "discord-bot/README.md" -DestinationPath "dist/Makima-san-Discord-Bot-$tag.zip" -Force
+          # Clean Discord Bot ZIP for standalone 24/7 hosts
+          $botStage = "dist/discord-bot-$tag"
+          New-Item -ItemType Directory -Force -Path "$botStage/discord-bot" | Out-Null
+          Copy-Item "discord-bot/bot.js", "discord-bot/package.json", "discord-bot/.env.example", "discord-bot/README.md" -Destination "$botStage/discord-bot" -Force
+          if (Test-Path "persona.example.json") {
+            Copy-Item "persona.example.json" -Destination $botStage -Force
+          }
+          Compress-Archive -Path "$botStage/*" -DestinationPath "dist/Makima-san-Discord-Bot-$tag.zip" -Force
 
       - name: Extract patch notes from CHANGELOG.md
         id: notes
@@ -85,6 +112,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ steps.meta.outputs.tag }}"
+          $isDraft = "${{ steps.meta.outputs.draft }}"
           $assets = @(
             "dist/MakimaSan-$tag.exe",
             "dist/Makima-san-Windows-$tag.zip",
@@ -95,8 +123,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $exists = $false }
 
           if ($exists) {
-            gh release edit $tag --title "Makima-san $tag" --notes-file dist/release-notes.md
+            if ($isDraft -eq "true") {
+              gh release edit $tag --title "Makima-san $tag" --notes-file dist/release-notes.md --draft
+            } else {
+              gh release edit $tag --title "Makima-san $tag" --notes-file dist/release-notes.md
+            }
             gh release upload $tag @assets --clobber
           } else {
-            gh release create $tag @assets --title "Makima-san $tag" --notes-file dist/release-notes.md
+            if ($isDraft -eq "true") {
+              gh release create $tag @assets --title "Makima-san $tag" --notes-file dist/release-notes.md --draft --target "${{ github.sha }}"
+            } else {
+              gh release create $tag @assets --title "Makima-san $tag" --notes-file dist/release-notes.md
+            }
           }

@@ -6,7 +6,11 @@
 !.env.example
 !**/.env.example
 
-# Personal memory, profiles & MCP server configs
+# Personal memory, profiles, persona & MCP server configs
+persona.json
+**/persona.json
+!persona.example.json
+!**/persona.example.json
 memory.json
 **/memory.json
 local_memory.json
