@@ -9,7 +9,7 @@
 
 <p>
   <a href="https://ammejak.github.io/makima-san/"><img src="https://img.shields.io/badge/Live%20PWA-ammejak.github.io%2Fmakima--san-c9384a?style=for-the-badge" alt="Live PWA"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.8-f2b866?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.9-f2b866?style=for-the-badge" alt="Changelog"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2b866?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/2.5D%20Rig-WebGL%20PSD-2b121d?style=for-the-badge" alt="WebGL 2.5D PSD">
   <img src="https://img.shields.io/badge/TTS-Beras--TTS%20(BM)%20%7C%20ElevenLabs%20%7C%20OpenAI-2b121d?style=for-the-badge" alt="Multi-TTS">
@@ -30,10 +30,11 @@
 ---
 
 <!-- WHATS_NEW_START -->
-## What's New (`v1.2.8`)
+## What's New (`v1.2.9`)
 
-- **OBS Gaming PiP Overlay (Bottom-Left):** True transparent OBS Browser Source (`?companion=1&overlay=1&pip=bl&frame=1`) with **BL / BR / Full** layouts, **Framed / Cutout** toggle, speaking glow, side-anchored typewriter subtitles, and hover-only preview controls (invisible in OBS).
-- **Polished `MakimaSan.exe` Launcher UI:** Makima eye badge, live Web/Bot/Version pill badges, colored left-accent bordered cards, hover-tinted buttons, activity progress bar during updates/bot setup, **Copy OBS PiP**, **Preview PiP**, **Copy OBS Cutout URL**, and **Open Folder**.
+- **Discord Mini-Games & Bond System:** Play `/game` slash commands (`rps`, `guess`, `trivia`, `wyr`, `truth`, `checkin`, `gift`, `stats`), interactive Discord button rounds, and prefix commands (`!rps`, `!guess`, `!trivia`, `!wyr`, `!truth`, `!checkin`, `!gift`, `!bond`) to earn affinity, build daily streaks, and progress across 5 Bond Tiers.
+- **Browser Play & Bond Hub:** Floating stage bond pill (auto-hidden in OBS overlay mode) and native **Play & Bond Hub** modal with **Bond**, **Mini-Games**, **Gifts**, and **Hangouts** tabs, stage touch/head-pat affinity gains, custom nickname, and **Bond-Aware Companion Tone** injected into Gemini Live and Multi-LLM replies.
+- **Toggleable & Synced:** New **Browser Play & Bond Hub**, **Bond-Aware Companion Tone**, and **Discord Mini-Games (`ENABLE_DISCORD_GAMES`)** checkboxes in Settings, synced across `.env`, local servers, Command Palette, and optional Gist backup.
 
 *Looking for older releases? See [`CHANGELOG.md`](CHANGELOG.md).*
 <!-- WHATS_NEW_END -->
@@ -95,6 +96,8 @@ Open **⚙️ Settings → All Feature Toggles** (or use `/makima toggle` on Dis
 | `/me profile` | Everyone | View your nickname, affinity score (0–100), remembered facts, and privacy flags |
 | `/me nickname <name>` | Everyone | Set what Makima-san calls you |
 | `/me privacy` | Everyone | Opt out of DMs (`opt_out_dm`) or proactive check-ins (`opt_out_proactive`) |
+| `/game <rps\|guess\|trivia\|wyr\|truth\|checkin\|gift\|stats>` | Everyone | Play mini-games, claim daily streaks, give gifts, and grow Bond Tier & affinity |
+| `!rps` / `!guess` / `!trivia` / `!wyr` / `!truth` / `!checkin` / `!gift` / `!bond` | Server / DM | Prefix shortcuts for mini-games, daily check-in, gifts, and bond stats |
 | `/remind add <in> <text>` | Everyone | Set a reminder (e.g. `15m`, `2h`, `1d`) synced with the Web app |
 | `/remind list` / `clear` | Everyone | View or clear your pending reminders |
 | `/makima join` / `leave` | Server Voice | Join/leave voice channel for Gemini Live voice chat (with optional `movie` watch-along) |

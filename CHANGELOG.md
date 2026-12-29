@@ -4,6 +4,16 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.9] — 2026-12-29
+
+### Added & Improved
+- **Discord Mini-Games & Bond System (`discord-bot/bot.js`):** Added `/game` slash commands (`rps`, `guess`, `trivia`, `wyr`, `truth`, `checkin`, `gift`, `stats`), interactive Discord button rounds (`mkgame:*`), and prefix commands (`!game`, `!rps`, `!guess`, `!trivia`, `!wyr`, `!truth`, `!checkin`, `!gift`, `!bond`). Awards affinity points, tracks daily streaks, win/loss records, and gifts, and upgrades `/me profile` and prompt tone across 5 Bond Tiers (*New Recruit* → *Division Partner* → *Close Confidant* → *Devoted Companion* → *Soulbound*).
+- **Browser Play & Bond Hub (`lib/makima-bond.js`, `lib/companion.css`):** Added a floating stage bond pill (auto-hidden in OBS overlay mode) and a native modal **Play & Bond Hub** (`<dialog closedby="any">`) with accessible keyboard-navigable tabs for **Bond** (Daily Check-In, custom nickname, tier milestones), **Mini-Games** (Rock-Paper-Scissors, Mind-Read 1–10, Division 4 Trivia, Would You Rather), **Gifts** (6 gifts with unique expressions/sparkles/reactions), and **Hangouts** (4 atmospheric room scenes unlocked by affinity).
+- **Stage Touch Affinity & Bond-Aware Companion Tone:** Head-pats and gentle stage touches award affinity on cooldown with animated `+N ♡` feedback, and bond tier/nickname context is injected into both **Gemini Live** and **Voice Studio Multi-LLM** prompts so replies naturally warm up as affinity grows.
+- **Unified Settings & `.env` Sync:** Added **Browser Play & Bond Hub**, **Bond-Aware Companion Tone**, and **Discord Mini-Games (`ENABLE_DISCORD_GAMES`)** toggles in **Makima-san Settings**, synced across `discord-bot/.env.example`, `obs_server.py`, `start_local.ps1`, `MakimaLauncher.cs`, and `/makima toggle`, plus Command Palette shortcuts and Gist sync high-water-mark merging.
+
+---
+
 ## [v1.2.8] — 2026-12-29
 
 ### Added & Improved

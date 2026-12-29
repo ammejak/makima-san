@@ -39,7 +39,7 @@ ENV_KEYS = (
     'GEMINI_LIVE_MODEL', 'MAKIMA_LANGUAGE', 'MAKIMA_VOICE', 'COMMAND_PREFIX',
     'ENABLE_MIND_LOOP', 'MIND_LOOP_MINUTES', 'ENABLE_PROFILES',
     'ENABLE_REMINDERS', 'ENABLE_SLASH_COMMANDS', 'TALKATIVENESS_MODE', 'VC_ECHO_GUARD',
-    'TOKEN_SAVER_MODE',
+    'TOKEN_SAVER_MODE', 'ENABLE_DISCORD_GAMES',
 )
 ENV_KEY_SET = set(ENV_KEYS)
 ENV_SECRET_KEYS = {'DISCORD_TOKEN', 'GEMINI_API_KEY', 'GITHUB_TOKEN'}
@@ -483,7 +483,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(200, {
                 'ok': True,
                 'server': 'obs_server.py',
-                'version': 'v1.2.8',
+                'version': 'v1.2.9',
                 'envExists': ENV_PATH.is_file(),
                 'personaExists': PERSONA_PATH.is_file(),
                 'memoryExists': (Path(ROOT) / 'discord-bot' / 'memory.json').is_file(),

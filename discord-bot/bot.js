@@ -5,7 +5,15 @@ const path = require('path');
 const { PassThrough } = require('stream');
 const WebSocket = require('ws');
 const prism = require('prism-media');
-const { Client, GatewayIntentBits, Partials, SlashCommandBuilder } = require('discord.js');
+const {
+  Client,
+  GatewayIntentBits,
+  Partials,
+  SlashCommandBuilder,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle
+} = require('discord.js');
 const {
   joinVoiceChannel,
   getVoiceConnection,
@@ -179,6 +187,7 @@ function getRuntimeConfig() {
     ownerUserId: (process.env.OWNER_USER_ID || '').trim(),
     vcEchoGuard: process.env.VC_ECHO_GUARD !== '0',
     tokenSaver: process.env.TOKEN_SAVER_MODE === '1',
+    enableDiscordGames: process.env.ENABLE_DISCORD_GAMES !== '0',
     githubToken: (process.env.GITHUB_TOKEN || '').trim(),
     gistId: (process.env.GIST_ID || '').trim()
   };
@@ -209,6 +218,7 @@ function getEnvMiyoriaDefaults() {
     enableObsOverlay: true,
     enableSlashCommands: process.env.ENABLE_SLASH_COMMANDS !== '0',
     enableDiscordVoiceCall: true,
+    enableDiscordGames: process.env.ENABLE_DISCORD_GAMES !== '0',
     vcEchoGuard: process.env.VC_ECHO_GUARD !== '0',
     tokenSaver: process.env.TOKEN_SAVER_MODE === '1',
     talkativenessMode: process.env.TALKATIVENESS_MODE || 'quiet',
@@ -247,6 +257,9 @@ function getEnvBackedOverrides() {
   }
   if (process.env.ENABLE_SLASH_COMMANDS !== undefined && process.env.ENABLE_SLASH_COMMANDS !== '') {
     over.enableSlashCommands = process.env.ENABLE_SLASH_COMMANDS !== '0';
+  }
+  if (process.env.ENABLE_DISCORD_GAMES !== undefined && process.env.ENABLE_DISCORD_GAMES !== '') {
+    over.enableDiscordGames = process.env.ENABLE_DISCORD_GAMES !== '0';
   }
   if (process.env.TALKATIVENESS_MODE !== undefined && process.env.TALKATIVENESS_MODE !== '') {
     over.talkativenessMode = process.env.TALKATIVENESS_MODE;
@@ -368,20 +381,304 @@ function parseDelayMs(input) {
   return 0;
 }
 
+const BOND_TIERS = [
+  { min: 90, name: 'Soulbound', emoji: '💍', tone: 'utterly devoted, intimate warmth, naturally uses their preferred name, treats them as your favorite person' },
+  { min: 75, name: 'Devoted Companion', emoji: '💛', tone: 'deeply fond, gentle, protective, openly affectionate and personal' },
+  { min: 50, name: 'Close Confidant', emoji: '🌹', tone: 'noticeably warm, affectionate, remembers small details, softly playful' },
+  { min: 25, name: 'Division Partner', emoji: '☕', tone: 'warm, attentive, friendly banter' },
+  { min: 0,  name: 'New Recruit', emoji: '📋', tone: 'calm, observant, politely teasing' }
+];
+
+function getBondTier(affinity) {
+  const a = Math.max(0, Math.min(100, Number(affinity) || 0));
+  for (const t of BOND_TIERS) {
+    if (a >= t.min) return t;
+  }
+  return BOND_TIERS[BOND_TIERS.length - 1];
+}
+
+function renderAffinityBar(affinity) {
+  const a = Math.max(0, Math.min(100, Number(affinity) || 0));
+  const filled = Math.round(a / 10);
+  return '█'.repeat(filled) + '░'.repeat(10 - filled);
+}
+
+function localDateKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function ensureUserProfile(store, user) {
+  if (!user || !user.id) return null;
+  const prev = store.profiles[user.id] || {};
+  const profile = {
+    name: user.displayName || user.username || prev.name || 'Friend',
+    nickname: prev.nickname || '',
+    affinity: Math.max(0, Math.min(100, prev.affinity !== undefined ? Number(prev.affinity) : 50)),
+    facts: Array.isArray(prev.facts) ? prev.facts : [],
+    optOutDM: !!prev.optOutDM,
+    optOutProactive: !!prev.optOutProactive,
+    msgCount: Number(prev.msgCount) || 0,
+    lastSeen: prev.lastSeen || '',
+    streak: Number(prev.streak) || 0,
+    lastCheckinDate: prev.lastCheckinDate || '',
+    gamesPlayed: Number(prev.gamesPlayed) || 0,
+    gamesWon: Number(prev.gamesWon) || 0,
+    giftsGiven: Number(prev.giftsGiven) || 0,
+    lastGiftAt: Number(prev.lastGiftAt) || 0,
+    recent: Array.isArray(prev.recent) ? prev.recent : undefined
+  };
+  if (!profile.recent) delete profile.recent;
+  store.profiles[user.id] = profile;
+  return profile;
+}
+
+function awardUserAffinity(user, delta, mutateFn) {
+  const store = loadStore();
+  const profile = ensureUserProfile(store, user);
+  if (!profile) return null;
+  const oldAff = profile.affinity;
+  const oldTier = getBondTier(oldAff);
+  if (typeof mutateFn === 'function') mutateFn(profile);
+  profile.affinity = Math.max(0, Math.min(100, profile.affinity + (Number(delta) || 0)));
+  profile.lastSeen = new Date().toISOString();
+  const newTier = getBondTier(profile.affinity);
+  store.profiles[user.id] = profile;
+  saveStore(store);
+  scheduleGistPush();
+  return {
+    profile,
+    delta: profile.affinity - oldAff,
+    oldTier,
+    newTier,
+    leveledUp: newTier.name !== oldTier.name && profile.affinity > oldAff
+  };
+}
+
+const GAME_TRIVIA_BANK = [
+  { q: 'Which Public Safety division does Makima-san lead?', choices: ['Division 1', 'Division 2', 'Special Division 4', 'Special Division 7'], answer: 2, note: 'Good memory. Division 4 answers to me.' },
+  { q: 'What is the name of Denji’s chainsaw dog companion?', choices: ['Pochita', 'Meowy', 'Kon', 'Beam'], answer: 0, note: 'Pochita. Loyal to the very end.' },
+  { q: 'What drink does Makima-san prefer during quiet late-night desk work?', choices: ['Sweet matcha latte', 'Black coffee', 'Orange soda', 'Sparkling water'], answer: 1, note: 'Black, no sugar. I appreciate you noticing.' },
+  { q: 'Which Devil Hunter always wears an eyepatch and offers a ghost hand?', choices: ['Kishibe', 'Aki Hayakawa', 'Himeno', 'Kobeni'], answer: 2, note: 'Himeno. She cared deeply for her squad.' },
+  { q: 'How many Siberian huskies (plus Tiramisu & friends) live with Makima-san?', choices: ['Two', 'Four', 'Seven', 'Twelve'], answer: 2, note: 'Seven huskies, and every single one listens well.' },
+  { q: 'What is Aki Hayakawa’s iconic fox-contract hand gesture?', choices: ['Peace sign', 'Kon fox head', 'Finger snap', 'Closed fist'], answer: 1, note: 'Kon. Clean, swift, effective.' },
+  { q: 'What color are Makima-san’s signature ringed eyes?', choices: ['Emerald green', 'Silver gray', 'Golden amber', 'Cobalt blue'], answer: 2, note: 'Looking closely, aren’t we?' },
+  { q: 'Who is known as the strongest veteran Devil Hunter who trained Denji and Power?', choices: ['Yoshida', 'Kishibe', 'Angel', 'Galgali'], answer: 1, note: 'Kishibe. Rough around the edges, but unmatched.' },
+  { q: 'What simple food makes Denji happiest in the morning?', choices: ['Jam on toast', 'Cold ramen', 'Croissant', 'Omelet rice'], answer: 0, note: 'Simple joys matter more than people admit.' },
+  { q: 'Which Fiend keeps a white cat named Meowy?', choices: ['Beam', 'Violence', 'Power', 'Princi'], answer: 2, note: 'Power treasures that little cat.' },
+  { q: 'What activity does Makima-san enjoy on a day off with someone she likes?', choices: ['Mountain climbing', 'Going to the cinema', 'Skydiving', 'Karaoke marathons'], answer: 1, note: 'A good film leaves something lingering afterward.' },
+  { q: 'Which bureau oversees Devil Hunters in Tokyo?', choices: ['Public Safety Bureau', 'Shinjuku Guild', 'Kanto Guard', 'Imperial Patrol'], answer: 0, note: 'Public Safety keeps the city breathing.' },
+  { q: 'Which devil contract lets Aki see a few seconds ahead?', choices: ['Curse Devil', 'Future Devil', 'Ghost Devil', 'Angel Devil'], answer: 1, note: 'The future rules, as it likes to say.' },
+  { q: 'What does a memorable movie really need, according to Makima-san?', choices: ['Loud explosions', 'Ten films before one masterpiece', 'A sequel', 'Three hours runtime'], answer: 1, note: 'One unforgettable film is worth sitting through ten.' }
+];
+
+const GAME_WYR_BANK = [
+  { a: 'Rainy late-night cinema marathon', b: 'Quiet rooftop walk at sunset', makimaPick: 0, reactA: 'Our tastes match nicely. I’ll save two seats in the back row.', reactB: 'A sunset walk sounds peaceful too… just walk beside me, not ahead.' },
+  { a: 'Warm black coffee at dawn', b: 'Hot Earl Grey tea at midnight', makimaPick: 1, reactA: 'Crisp and focused. A great start to our shift.', reactB: 'My favorite kind of quiet. Pour two cups?' },
+  { a: 'Walk all the huskies together', b: 'Stay inside reading on the couch', makimaPick: 0, reactA: 'I think Tiramisu already likes you. Bring a leash.', reactB: 'Lazy evenings have their charm when you’re the company.' },
+  { a: 'Remember every small detail', b: 'Always live in the moment', makimaPick: 0, reactA: 'I already remember more about you than you think.', reactB: 'Then stay right here in this moment with me.' },
+  { a: 'Classic tragic film ending', b: 'Bittersweet hopeful ending', makimaPick: 1, reactA: 'Bold taste. Those are the ones you think about for days.', reactB: 'A soft landing after a long story… I like that for us.' },
+  { a: 'Private Tokyo diner booth', b: 'Homemade bento on the balcony', makimaPick: 1, reactA: 'Dim lights and good conversation. Pick the booth.', reactB: 'Much more personal. Save me a bite.' },
+  { a: 'Whispered secrets', b: 'Teasing banter all night', makimaPick: 0, reactA: 'Come closer then. You can tell me first.', reactB: 'Careful—I usually win those exchanges.' },
+  { a: 'Hear a compliment', b: 'Receive a surprise gift', makimaPick: 0, reactA: 'Then let me say it plainly: you make my days much better.', reactB: 'Oh? I’ll have to plan something thoughtful for you.' },
+  { a: 'Morning sunlight through blinds', b: 'Amber desk lamp & rain outside', makimaPick: 1, reactA: 'Fresh beginnings suit you.', reactB: 'Rain against the glass, just the two of us. Perfect.' },
+  { a: 'Always know what I’m thinking', b: 'Keep a little mystery', makimaPick: 1, reactA: 'My, greedy. Earn it one conversation at a time.', reactB: 'Smart choice. Mystery keeps things interesting.' }
+];
+
+const GAME_TRUTH_BANK = [
+  'Tell me honestly — what small thing immediately makes a bad day feel lighter for you?',
+  'If we had a completely free evening with zero duties, how would you want us to spend it?',
+  'What song or movie always feels like a comfort blanket to you?',
+  'When did you first notice yourself smiling at your screen today?',
+  'What is one habit of yours that you hope I always remember?',
+  'If I made you dinner tonight, what dish would you quietly wish for?',
+  'Do you prefer calm, quiet affection or playful teasing? Be honest.',
+  'What is a tiny dream you haven’t told many people about yet?',
+  'Who usually texts first — you, or the person you’re hoping to hear from?',
+  'If we watched one movie right now, what genre fits your mood?'
+];
+
+const GAME_GIFTS = {
+  coffee: { label: 'Warm Black Coffee', emoji: '☕', points: 4, reply: 'Black, just the way I like it… and still warm. Thank you—stay a minute while I drink it.' },
+  tea:    { label: 'Earl Grey Tea',     emoji: '🍵', points: 4, reply: 'Bergamot steam against the window light… you really do know how to spoil me.' },
+  roses:  { label: 'Red Roses',         emoji: '🌹', points: 6, reply: 'Deep crimson… matching the room quite well. I’ll keep these right on my desk.' },
+  cinema: { label: 'Cinema Tickets',    emoji: '🎟️', points: 7, reply: 'Two tickets for the late showing? I won’t refuse a date to the theater with you.' },
+  treats: { label: 'Dog Treats',        emoji: '🦴', points: 5, reply: 'Oh, you brought treats for the huskies too? That’s very sweet of you. They adore you already.' },
+  bento:  { label: 'Homemade Bento',    emoji: '🍱', points: 8, reply: 'You made this yourself? My… I’m genuinely touched. Sit with me so we can share it.' }
+};
+
+const activeDiscordGames = new Map(); // sessionId -> { type, userId, item, createdAt }
+
+function cleanupDiscordGames() {
+  const cutoff = Date.now() - 90000;
+  for (const [sid, g] of activeDiscordGames.entries()) {
+    if (g.createdAt < cutoff) activeDiscordGames.delete(sid);
+  }
+}
+
+function makeGameId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+}
+
+function buildTierUpSuffix(res) {
+  return res && res.leveledUp ? `\n✨ **Bond Tier Up!** You are now **${res.newTier.emoji} ${res.newTier.name}** with Makima-san.` : '';
+}
+
+function buildGameHelpText(prefix = '!') {
+  return (
+    `**Makima-san Mini-Games & Bond Commands**\n` +
+    `• \`/game rps\` or \`${prefix}rps <rock|paper|scissors>\` — Rock-Paper-Scissors (+4/+2/+1)\n` +
+    `• \`/game guess\` or \`${prefix}guess <1-10>\` — Mind-Read Number Game (+5/+2/+1)\n` +
+    `• \`/game trivia\` or \`${prefix}trivia\` — Interactive Button Trivia (+5/+1)\n` +
+    `• \`/game wyr\` or \`${prefix}wyr\` — Would You Rather (+3)\n` +
+    `• \`/game truth\` or \`${prefix}truth\` — Close Bonding Question (+3)\n` +
+    `• \`/game checkin\` or \`${prefix}checkin\` — Daily Check-in & Streak (+5 to +8)\n` +
+    `• \`/game gift\` or \`${prefix}gift <coffee|tea|roses|cinema|treats|bento>\` — Give a Gift (+4 to +8)\n` +
+    `• \`/game stats\` or \`${prefix}bond\` — View Bond Tier, Affinity & Game Record`
+  );
+}
+
+function handleDiscordGameAction(kind, user, opts = {}) {
+  const prefix = opts.prefix || '!';
+  if (kind === 'rps') {
+    const pick = String(opts.choice || '').trim().toLowerCase();
+    const map = { r: 'rock', rock: 'rock', p: 'paper', paper: 'paper', s: 'scissors', scissors: 'scissors' };
+    const emoji = { rock: '🪨', paper: '📄', scissors: '✂️' };
+    const player = map[pick];
+    if (!player) return { content: `Pick one: \`${prefix}rps rock\`, \`${prefix}rps paper\`, or \`${prefix}rps scissors\`.` };
+    const choices = ['rock', 'paper', 'scissors'];
+    const makima = choices[Math.floor(Math.random() * 3)];
+    let outcome = 'loss', pts = 1, line = 'I read that move before you even played it. Good try, though.';
+    if (player === makima) {
+      outcome = 'tie'; pts = 2; line = 'A draw… we’re thinking on the same wavelength today.';
+    } else if ((player === 'rock' && makima === 'scissors') || (player === 'paper' && makima === 'rock') || (player === 'scissors' && makima === 'paper')) {
+      outcome = 'win'; pts = 4; line = 'Well played. I’ll let you savor that victory over me.';
+    }
+    const res = awardUserAffinity(user, pts, (p) => {
+      p.gamesPlayed = (p.gamesPlayed || 0) + 1;
+      if (outcome === 'win') p.gamesWon = (p.gamesWon || 0) + 1;
+    });
+    const label = outcome === 'win' ? 'You won! 🎉' : outcome === 'tie' ? 'It’s a draw!' : 'Makima-san wins!';
+    return {
+      content: `${emoji[player]} vs ${emoji[makima]} — **${label}**\n_${line}_\n❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`
+    };
+  }
+  if (kind === 'guess') {
+    const n = parseInt(opts.number, 10);
+    if (!Number.isFinite(n) || n < 1 || n > 10) return { content: `Pick a number between **1** and **10** (e.g. \`${prefix}guess 7\`).` };
+    const secret = 1 + Math.floor(Math.random() * 10);
+    const diff = Math.abs(n - secret);
+    let pts = 1, won = false, line = `Not quite — I was thinking of **${secret}**. Try reading me a little closer next time.`;
+    if (diff === 0) {
+      pts = 5; won = true; line = `**${secret}** — exact match. Careful, you’re starting to read my mind.`;
+    } else if (diff === 1) {
+      pts = 2; line = `So close — I picked **${secret}**. You almost had me.`;
+    }
+    const res = awardUserAffinity(user, pts, (p) => {
+      p.gamesPlayed = (p.gamesPlayed || 0) + 1;
+      if (won) p.gamesWon = (p.gamesWon || 0) + 1;
+    });
+    return {
+      content: `🔮 **Mind-Read (1–10)** — You guessed **${n}**\n_${line}_\n❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`
+    };
+  }
+  if (kind === 'trivia') {
+    cleanupDiscordGames();
+    const item = GAME_TRIVIA_BANK[Math.floor(Math.random() * GAME_TRIVIA_BANK.length)];
+    const sid = makeGameId();
+    activeDiscordGames.set(sid, { type: 'trivia', userId: user.id, item, createdAt: Date.now() });
+    const row = new ActionRowBuilder().addComponents(
+      item.choices.map((c, idx) =>
+        new ButtonBuilder()
+          .setCustomId(`mkgame:trivia:${sid}:${idx}`)
+          .setLabel(`${['A', 'B', 'C', 'D'][idx]}. ${c}`)
+          .setStyle(ButtonStyle.Secondary)
+      )
+    );
+    return { content: `🎯 **Division 4 Trivia** (for ${user})\n${item.q}`, components: [row] };
+  }
+  if (kind === 'wyr') {
+    cleanupDiscordGames();
+    const item = GAME_WYR_BANK[Math.floor(Math.random() * GAME_WYR_BANK.length)];
+    const sid = makeGameId();
+    activeDiscordGames.set(sid, { type: 'wyr', userId: user.id, item, createdAt: Date.now() });
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`mkgame:wyr:${sid}:0`).setLabel(`A: ${item.a}`).setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId(`mkgame:wyr:${sid}:1`).setLabel(`B: ${item.b}`).setStyle(ButtonStyle.Danger)
+    );
+    return { content: `💭 **Would You Rather** (for ${user})\nPick your answer and see if it matches Makima-san’s:`, components: [row] };
+  }
+  if (kind === 'truth') {
+    const q = GAME_TRUTH_BANK[Math.floor(Math.random() * GAME_TRUTH_BANK.length)];
+    const res = awardUserAffinity(user, 3, (p) => { p.gamesPlayed = (p.gamesPlayed || 0) + 1; });
+    const who = res.profile.nickname || res.profile.name;
+    return {
+      content: `🕯️ **A Quiet Question for ${who}**\n_${q}_\n(Reply in chat — I’m listening.)\n❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`
+    };
+  }
+  if (kind === 'checkin') {
+    const store = loadStore();
+    const p = ensureUserProfile(store, user);
+    const today = localDateKey();
+    if (p.lastCheckinDate === today) {
+      const tier = getBondTier(p.affinity);
+      return { content: `You already checked in today, **${p.nickname || p.name}**! Streak: **${p.streak}d** · Affinity: **${p.affinity}/100** (${tier.emoji} ${tier.name}). Come back tomorrow.` };
+    }
+    const yest = new Date(Date.now() - 86400000);
+    const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+    const nextStreak = p.lastCheckinDate === yestKey ? (p.streak || 0) + 1 : 1;
+    const bonus = Math.min(3, Math.floor((nextStreak - 1) / 3));
+    const total = 5 + bonus;
+    const res = awardUserAffinity(user, total, (prof) => {
+      prof.streak = nextStreak;
+      prof.lastCheckinDate = today;
+    });
+    const who = res.profile.nickname || res.profile.name;
+    return {
+      content: `☀️ **Daily Check-In — Welcome back, ${who}**\n_I’m glad you came by to see me today._\nStreak: **${nextStreak} day${nextStreak === 1 ? '' : 's'}** · ❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`
+    };
+  }
+  if (kind === 'gift') {
+    const key = String(opts.item || '').trim().toLowerCase();
+    const gift = GAME_GIFTS[key];
+    if (!gift) {
+      return { content: `Choose a gift: \`${Object.keys(GAME_GIFTS).join('`, `')}\` (e.g. \`${prefix}gift coffee\`).` };
+    }
+    const store = loadStore();
+    const p = ensureUserProfile(store, user);
+    const waitMs = 10 * 60 * 1000 - (Date.now() - (p.lastGiftAt || 0));
+    if (waitMs > 0 && !opts.ignoreCooldown) {
+      const mins = Math.ceil(waitMs / 60000);
+      return { content: `Let’s savor the last gift a little longer — you can give another in **${mins}m**.` };
+    }
+    const res = awardUserAffinity(user, gift.points, (prof) => {
+      prof.giftsGiven = (prof.giftsGiven || 0) + 1;
+      prof.lastGiftAt = Date.now();
+    });
+    return {
+      content: `${gift.emoji} **You gave Makima-san ${gift.label}**\n_${gift.reply}_\n❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`
+    };
+  }
+  if (kind === 'stats') {
+    const store = loadStore();
+    const p = ensureUserProfile(store, user);
+    const tier = getBondTier(p.affinity);
+    const who = p.nickname || p.name;
+    return {
+      content:
+        `${tier.emoji} **Bond Stats for ${who}**\n` +
+        `Tier: **${tier.name}** · Affinity: **${p.affinity}/100** \`${renderAffinityBar(p.affinity)}\`\n` +
+        `Daily Streak: **${p.streak || 0}d** · Games Won/Played: **${p.gamesWon || 0}/${p.gamesPlayed || 0}** · Gifts Given: **${p.giftsGiven || 0}** · Messages: **${p.msgCount || 0}**`
+    };
+  }
+  return { content: buildGameHelpText(prefix) };
+}
+
 function touchUserProfile(user, text) {
   if (!user || !user.id) return null;
   const store = loadStore();
   if (!store.miyoriaSettings.enableProfiles) return null;
-  const prev = store.profiles[user.id] || {
-    name: user.displayName || user.username || 'User',
-    nickname: '',
-    affinity: 50,
-    facts: [],
-    optOutDM: false,
-    optOutProactive: false,
-    msgCount: 0,
-    lastSeen: ''
-  };
+  const prev = ensureUserProfile(store, user);
   prev.name = user.displayName || user.username || prev.name;
   prev.msgCount = (Number(prev.msgCount) || 0) + 1;
   prev.affinity = Math.min(100, (Number(prev.affinity) || 50) + (prev.msgCount % 3 === 0 ? 1 : 0));
@@ -588,9 +885,12 @@ function buildSystemPrompt(movieTitle, activeUserId = null) {
   if (store.miyoriaSettings.enableProfiles && activeUserId && store.profiles[activeUserId]) {
     const p = store.profiles[activeUserId];
     const display = p.nickname || p.name || 'Friend';
+    const aff = Math.max(0, Math.min(100, p.affinity ?? 50));
+    const tier = getBondTier(aff);
     const pFacts = Array.isArray(p.facts) ? p.facts.slice(-maxFacts) : [];
     parts.push(
-      `Current speaker profile: ${display} (affinity ${p.affinity ?? 50}/100, messages: ${p.msgCount || 0})` +
+      `Current speaker profile: ${display} (bond tier: ${tier.name}, affinity ${aff}/100, streak: ${p.streak || 0}d, messages: ${p.msgCount || 0})\n` +
+      `Tone for this speaker: ${tier.tone}. Naturally address them as ${display} when warm or personal.` +
       (pFacts.length ? `\nPersonal facts about ${display}:\n${pFacts.map(f => '- ' + clip(String(f))).join('\n')}` : '')
     );
   }
@@ -1293,7 +1593,8 @@ function buildSlashCommands() {
                 { name: 'Token-Saver Mode (TOKEN_SAVER_MODE)', value: 'tokenSaver' },
                 { name: 'OBS Broadcast Overlay', value: 'enableObsOverlay' },
                 { name: 'Discord Voice Call Input', value: 'enableDiscordVoiceCall' },
-                { name: 'Discord Slash Commands (ENABLE_SLASH_COMMANDS)', value: 'enableSlashCommands' }
+                { name: 'Discord Slash Commands (ENABLE_SLASH_COMMANDS)', value: 'enableSlashCommands' },
+                { name: 'Discord Mini-Games (ENABLE_DISCORD_GAMES)', value: 'enableDiscordGames' }
               )
           )
           .addBooleanOption(o => o.setName('enabled').setDescription('Enable (true) or Disable (false) for boolean toggles'))
@@ -1366,7 +1667,51 @@ function buildSlashCommands() {
       )
       .addSubcommand(s => s.setName('stop').setDescription('Emergency stop: silence Makima-san & leave voice immediately'))
       .addSubcommand(s => s.setName('resume').setDescription('Resume normal operation after an emergency stop'))
-      .addSubcommand(s => s.setName('status').setDescription('Show feature flags, memory stats, and sync status'))
+      .addSubcommand(s => s.setName('status').setDescription('Show feature flags, memory stats, and sync status')),
+    new SlashCommandBuilder()
+      .setName('game')
+      .setDescription('Play mini-games, check in, give gifts, and build affinity with Makima-san')
+      .addSubcommand(s =>
+        s.setName('rps')
+          .setDescription('Play Rock-Paper-Scissors with Makima-san')
+          .addStringOption(o =>
+            o.setName('choice')
+              .setDescription('Your move')
+              .setRequired(true)
+              .addChoices(
+                { name: 'Rock', value: 'rock' },
+                { name: 'Paper', value: 'paper' },
+                { name: 'Scissors', value: 'scissors' }
+              )
+          )
+      )
+      .addSubcommand(s =>
+        s.setName('guess')
+          .setDescription('Mind-Read: guess the number Makima-san is thinking of (1-10)')
+          .addIntegerOption(o => o.setName('number').setDescription('Your guess (1-10)').setRequired(true).setMinValue(1).setMaxValue(10))
+      )
+      .addSubcommand(s => s.setName('trivia').setDescription('Play interactive Division 4 & Chainsaw Man Trivia'))
+      .addSubcommand(s => s.setName('wyr').setDescription('Play Would You Rather with Makima-san'))
+      .addSubcommand(s => s.setName('truth').setDescription('Answer a close bonding question from Makima-san'))
+      .addSubcommand(s => s.setName('checkin').setDescription('Daily check-in with Makima-san to build your streak'))
+      .addSubcommand(s =>
+        s.setName('gift')
+          .setDescription('Give Makima-san a thoughtful gift')
+          .addStringOption(o =>
+            o.setName('item')
+              .setDescription('Choose a gift')
+              .setRequired(true)
+              .addChoices(
+                { name: 'Warm Black Coffee (+4)', value: 'coffee' },
+                { name: 'Earl Grey Tea (+4)', value: 'tea' },
+                { name: 'Dog Treats (+5)', value: 'treats' },
+                { name: 'Red Roses (+6)', value: 'roses' },
+                { name: 'Cinema Tickets (+7)', value: 'cinema' },
+                { name: 'Homemade Bento (+8)', value: 'bento' }
+              )
+          )
+      )
+      .addSubcommand(s => s.setName('stats').setDescription('View your Bond Tier, affinity bar, streak, and game record'))
   ].map(c => c.toJSON());
 }
 
@@ -1462,31 +1807,92 @@ client.once('clientReady', async () => {
 });
 
 client.on('interactionCreate', async (interaction) => {
+  if (interaction.isButton() && interaction.customId.startsWith('mkgame:')) {
+    cleanupDiscordGames();
+    const parts = interaction.customId.split(':');
+    const [, type, sid, pickStr] = parts;
+    const sess = activeDiscordGames.get(sid);
+    if (!sess) {
+      return interaction.reply({ content: 'This mini-game round has expired. Start a fresh one with `/game trivia` or `/game wyr`!', ephemeral: true });
+    }
+    if (sess.userId !== interaction.user.id) {
+      return interaction.reply({ content: 'This round belongs to someone else — start your own with `/game`!', ephemeral: true });
+    }
+    activeDiscordGames.delete(sid);
+    const pickIdx = parseInt(pickStr, 10);
+    let replyTxt = '';
+    let disabledRow = null;
+    if (type === 'trivia') {
+      const correct = pickIdx === sess.item.answer;
+      const res = awardUserAffinity(interaction.user, correct ? 5 : 1, (p) => {
+        p.gamesPlayed = (p.gamesPlayed || 0) + 1;
+        if (correct) p.gamesWon = (p.gamesWon || 0) + 1;
+      });
+      disabledRow = new ActionRowBuilder().addComponents(
+        sess.item.choices.map((c, idx) =>
+          new ButtonBuilder()
+            .setCustomId(`mkgame:done:${sid}:${idx}`)
+            .setLabel(`${['A', 'B', 'C', 'D'][idx]}. ${c}`)
+            .setStyle(idx === sess.item.answer ? ButtonStyle.Success : (idx === pickIdx ? ButtonStyle.Danger : ButtonStyle.Secondary))
+            .setDisabled(true)
+        )
+      );
+      replyTxt =
+        `🎯 **Division 4 Trivia** — ${sess.item.q}\n` +
+        `${correct ? '✅ **Correct!**' : `❌ Not quite — answer: **${sess.item.choices[sess.item.answer]}**.`}\n` +
+        `_${sess.item.note}_\n` +
+        `❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`;
+    } else if (type === 'wyr') {
+      const same = pickIdx === sess.item.makimaPick;
+      const line = pickIdx === 0 ? sess.item.reactA : sess.item.reactB;
+      const chosen = pickIdx === 0 ? sess.item.a : sess.item.b;
+      const res = awardUserAffinity(interaction.user, 3, (p) => {
+        p.gamesPlayed = (p.gamesPlayed || 0) + 1;
+        if (same) p.gamesWon = (p.gamesWon || 0) + 1;
+      });
+      disabledRow = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId(`mkgame:done:${sid}:0`).setLabel(`A: ${sess.item.a}`).setStyle(pickIdx === 0 ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(true),
+        new ButtonBuilder().setCustomId(`mkgame:done:${sid}:1`).setLabel(`B: ${sess.item.b}`).setStyle(pickIdx === 1 ? ButtonStyle.Success : ButtonStyle.Secondary).setDisabled(true)
+      );
+      replyTxt =
+        `💭 **Would You Rather** — You picked **${chosen}**${same ? ' (Same as Makima-san!)' : ''}\n` +
+        `_${line}_\n` +
+        `❤️ Affinity **+${res.delta}** → **${res.profile.affinity}/100** (${res.newTier.emoji} ${res.newTier.name})${buildTierUpSuffix(res)}`;
+    }
+    return interaction.update({ content: replyTxt, components: disabledRow ? [disabledRow] : [] });
+  }
+
   if (!interaction.isChatInputCommand()) return;
   const store = loadStore();
   const name = interaction.commandName;
   const sub = interaction.options.getSubcommand();
 
+  if (name === 'game') {
+    if (store.miyoriaSettings.enableDiscordGames === false) {
+      return interaction.reply({ content: 'Discord Mini-Games are currently disabled in Settings (`/makima toggle`).', ephemeral: true });
+    }
+    const opts = { prefix: getRuntimeConfig().prefix };
+    if (sub === 'rps') opts.choice = interaction.options.getString('choice', true);
+    if (sub === 'guess') opts.number = interaction.options.getInteger('number', true);
+    if (sub === 'gift') opts.item = interaction.options.getString('item', true);
+    const out = handleDiscordGameAction(sub, interaction.user, opts);
+    return interaction.reply(out);
+  }
+
   if (name === 'me') {
     const uid = interaction.user.id;
-    const p = store.profiles[uid] || {
-      name: interaction.user.displayName || interaction.user.username,
-      nickname: '',
-      affinity: 50,
-      facts: [],
-      optOutDM: false,
-      optOutProactive: false,
-      msgCount: 0
-    };
+    const p = ensureUserProfile(store, interaction.user);
     if (sub === 'profile') {
       if (!store.miyoriaSettings.enableProfiles) {
         return interaction.reply({ content: 'Per-User Profiles are currently disabled in Settings (`/makima toggle`).', ephemeral: true });
       }
+      const tier = getBondTier(p.affinity);
       const factsTxt = p.facts.length ? p.facts.map(f => `• ${f}`).join('\n') : '_No personal facts saved yet._';
       return interaction.reply({
         content:
-          `**Profile for ${p.nickname || p.name}**\n` +
-          `Affinity: **${p.affinity}/100** · Messages: **${p.msgCount || 0}**\n` +
+          `**Profile for ${p.nickname || p.name}** · ${tier.emoji} **${tier.name}**\n` +
+          `Affinity: **${p.affinity}/100** \`${renderAffinityBar(p.affinity)}\` · Streak: **${p.streak || 0}d**\n` +
+          `Games Won/Played: **${p.gamesWon || 0}/${p.gamesPlayed || 0}** · Gifts: **${p.giftsGiven || 0}** · Messages: **${p.msgCount || 0}**\n` +
           `Privacy: DM opt-out **${p.optOutDM ? 'ON' : 'OFF'}** · Proactive opt-out **${p.optOutProactive ? 'ON' : 'OFF'}**\n` +
           `Remembered facts:\n${factsTxt}`,
         ephemeral: true
@@ -1668,6 +2074,7 @@ client.on('interactionCreate', async (interaction) => {
         enableProfiles: 'ENABLE_PROFILES',
         enableReminders: 'ENABLE_REMINDERS',
         enableSlashCommands: 'ENABLE_SLASH_COMMANDS',
+        enableDiscordGames: 'ENABLE_DISCORD_GAMES',
         vcEchoGuard: 'VC_ECHO_GUARD',
         tokenSaver: 'TOKEN_SAVER_MODE'
       };
@@ -1744,7 +2151,7 @@ client.on('interactionCreate', async (interaction) => {
           `**Makima-san Status**\n` +
           `Model: **${rt.geminiLiveModel}** · Voice: **${rt.makimaVoice}** · Language: **${rt.makimaLanguage}** · Echo Guard: **${rt.vcEchoGuard ? 'ON' : 'OFF'}** · Token-Saver: **${rt.tokenSaver ? 'ON' : 'OFF'}**\n` +
           `Emergency Stop: **${s.emergencyStop ? 'ACTIVE 🛑' : 'OFF'}** · Channel mode: **${chMode}**\n` +
-          `Mind Loop: **${s.enableMindLoop ? 'ON' : 'OFF'}** (${s.mindLoopMinutes}m) · Profiles: **${s.enableProfiles ? 'ON' : 'OFF'}** · Reminders: **${s.enableReminders ? 'ON' : 'OFF'}** · Slash Cmds: **${s.enableSlashCommands ? 'ON' : 'OFF'}**\n` +
+          `Mind Loop: **${s.enableMindLoop ? 'ON' : 'OFF'}** (${s.mindLoopMinutes}m) · Profiles: **${s.enableProfiles ? 'ON' : 'OFF'}** · Reminders: **${s.enableReminders ? 'ON' : 'OFF'}** · Slash Cmds: **${s.enableSlashCommands ? 'ON' : 'OFF'}** · Games: **${s.enableDiscordGames !== false ? 'ON' : 'OFF'}**\n` +
           `Memory: **${store.memory.length}** msgs · **${store.facts.length}** facts · **${Object.keys(store.profiles).length}** profiles · **${store.reminders.filter(r => !r.done).length}** pending reminders · Local \`.env\` Sync: **ON**`,
         ephemeral: true
       });
@@ -1836,6 +2243,33 @@ client.on('messageCreate', async (message) => {
       resetVoiceSession(message.guild.id, message.channel);
     }
     return message.reply(`🎭 Updated \`persona.json\` to **${PERSONA_PRESETS[key] || key === 'reset' ? key : 'custom'}**.`);
+  }
+
+  if (['game', 'games', 'rps', 'guess', 'trivia', 'wyr', 'wouldyou', 'truth', 'checkin', 'daily', 'gift', 'bond', 'affinity'].includes(cmd)) {
+    if (store.miyoriaSettings.enableDiscordGames === false) {
+      return message.reply('Discord Mini-Games are currently disabled in Settings (`/makima toggle`).');
+    }
+    const gMap = {
+      game: 'help', games: 'help', rps: 'rps', guess: 'guess',
+      trivia: 'trivia', wyr: 'wyr', wouldyou: 'wyr', truth: 'truth',
+      checkin: 'checkin', daily: 'checkin', gift: 'gift', bond: 'stats', affinity: 'stats'
+    };
+    const subKind = gMap[cmd];
+    const opts = { prefix: activePrefix };
+    if (subKind === 'rps') opts.choice = rest[0] || '';
+    if (subKind === 'guess') opts.number = rest[0] || '';
+    if (subKind === 'gift') opts.item = rest[0] || '';
+    if (subKind === 'help' && rest[0]) {
+      const subCmd = rest[0].toLowerCase();
+      if (gMap[subCmd] && gMap[subCmd] !== 'help') {
+        const subOpts = { prefix: activePrefix };
+        if (gMap[subCmd] === 'rps') subOpts.choice = rest[1] || '';
+        if (gMap[subCmd] === 'guess') subOpts.number = rest[1] || '';
+        if (gMap[subCmd] === 'gift') subOpts.item = rest[1] || '';
+        return message.reply(handleDiscordGameAction(gMap[subCmd], message.author, subOpts));
+      }
+    }
+    return message.reply(handleDiscordGameAction(subKind, message.author, opts));
   }
 
   if (cmd === 'join' || cmd === 'watch') {

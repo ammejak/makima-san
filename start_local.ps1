@@ -15,7 +15,7 @@ $EnvKeys = @(
   'DISCORD_TOKEN','GEMINI_API_KEY','GITHUB_TOKEN','GIST_ID','OWNER_USER_ID',
   'GEMINI_LIVE_MODEL','MAKIMA_LANGUAGE','MAKIMA_VOICE','COMMAND_PREFIX',
   'ENABLE_MIND_LOOP','MIND_LOOP_MINUTES','ENABLE_PROFILES',
-  'ENABLE_REMINDERS','ENABLE_SLASH_COMMANDS','TALKATIVENESS_MODE','VC_ECHO_GUARD','TOKEN_SAVER_MODE'
+  'ENABLE_REMINDERS','ENABLE_SLASH_COMMANDS','TALKATIVENESS_MODE','VC_ECHO_GUARD','TOKEN_SAVER_MODE','ENABLE_DISCORD_GAMES'
 )
 $SecretKeys = @('DISCORD_TOKEN','GEMINI_API_KEY','GITHUB_TOKEN')
 
@@ -228,7 +228,7 @@ try {
         $Payload = @{
           ok = $true
           server = 'start_local.ps1'
-          version = 'v1.2.8'
+          version = 'v1.2.9'
           envExists = (Test-Path -LiteralPath $EnvPath -PathType Leaf)
           personaExists = (Test-Path -LiteralPath $PersonaPath -PathType Leaf)
           memoryExists = (Test-Path -LiteralPath $MemPath -PathType Leaf)

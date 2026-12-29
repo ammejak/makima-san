@@ -15,8 +15,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Makima-san Local Desktop Suite")]
 [assembly: AssemblyProduct("Makima-san")]
-[assembly: AssemblyVersion("1.2.8.0")]
-[assembly: AssemblyFileVersion("1.2.8.0")]
+[assembly: AssemblyVersion("1.2.9.0")]
+[assembly: AssemblyFileVersion("1.2.9.0")]
 
 namespace MakimaCompanionApp
 {
@@ -65,7 +65,7 @@ namespace MakimaCompanionApp
         private volatile bool _botInstalling = false;
         private bool _forceClose = false;
 
-        private const string CurrentVersion = "v1.2.8";
+        private const string CurrentVersion = "v1.2.9";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
         private const string CompareMainApiBase = "https://api.github.com/repos/ammejak/makima-san/compare/";
@@ -80,7 +80,7 @@ namespace MakimaCompanionApp
             "GEMINI_LIVE_MODEL", "MAKIMA_LANGUAGE", "MAKIMA_VOICE", "COMMAND_PREFIX",
             "ENABLE_MIND_LOOP", "MIND_LOOP_MINUTES", "ENABLE_PROFILES",
             "ENABLE_REMINDERS", "ENABLE_SLASH_COMMANDS", "TALKATIVENESS_MODE", "VC_ECHO_GUARD",
-            "TOKEN_SAVER_MODE"
+            "TOKEN_SAVER_MODE", "ENABLE_DISCORD_GAMES"
         };
 
         private static readonly HashSet<string> EnvSecretKeys = new HashSet<string>(StringComparer.Ordinal)
