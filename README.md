@@ -9,7 +9,7 @@
 
 <p>
   <a href="https://ammejak.github.io/makima-san/"><img src="https://img.shields.io/badge/Live%20PWA-ammejak.github.io%2Fmakima--san-c9384a?style=for-the-badge" alt="Live PWA"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.5-f2b866?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.6-f2b866?style=for-the-badge" alt="Changelog"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2b866?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/2.5D%20Rig-WebGL%20PSD-2b121d?style=for-the-badge" alt="WebGL 2.5D PSD">
   <img src="https://img.shields.io/badge/TTS-Beras--TTS%20(BM)%20%7C%20ElevenLabs%20%7C%20OpenAI-2b121d?style=for-the-badge" alt="Multi-TTS">
@@ -30,10 +30,10 @@
 ---
 
 <!-- WHATS_NEW_START -->
-## What's New (`v1.2.5`)
+## What's New (`v1.2.6`)
 
-- **Safe In-App Uninstall Button:** `MakimaSan.exe` now includes an **Uninstall** button (bottom card + `⋯` menu) that stops running services, cleans up optional `Makima-san.lnk` shortcuts, and lets you remove just the EXE (preserving `.env`, `persona.json`, and memories) or a dedicated Makima-san suite folder with double confirmation and system-folder safety guards.
-- **Includes `v1.2.4` In-App Self-Updater & `v1.2.3` QoL Suite:** Click **Update** in `MakimaSan-v1.2.4.exe` to upgrade to `v1.2.5` automatically inside the app.
+- **Auto First-Time Discord Bot Setup:** Clicking **Start Bot** in `MakimaSan.exe` now automatically runs `discord-bot\start_bot.bat --install-only` the first time (when `node_modules\discord.js\package.json` is missing), streams install logs into the Live Activity Log, and starts the bot automatically when done.
+- **Includes `v1.2.5` Uninstall Button, `v1.2.4` In-App Self-Updater & `v1.2.3` QoL Suite:** Click **Update** inside `MakimaSan-v1.2.4.exe` / `v1.2.5.exe` to upgrade to `v1.2.6` automatically.
 
 *Looking for older releases? See [`CHANGELOG.md`](CHANGELOG.md).*
 <!-- WHATS_NEW_END -->

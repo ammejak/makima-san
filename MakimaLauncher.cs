@@ -15,8 +15,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Makima-san Local Desktop Suite")]
 [assembly: AssemblyProduct("Makima-san")]
-[assembly: AssemblyVersion("1.2.5.0")]
-[assembly: AssemblyFileVersion("1.2.5.0")]
+[assembly: AssemblyVersion("1.2.6.0")]
+[assembly: AssemblyFileVersion("1.2.6.0")]
 
 namespace MakimaCompanionApp
 {
@@ -40,6 +40,7 @@ namespace MakimaCompanionApp
         private bool _autoStartWeb = false;
 
         private Process _botProc;
+        private Process _botInstallProc;
         private Process _bridgeProc;
         private Process _petProc;
 
@@ -57,9 +58,10 @@ namespace MakimaCompanionApp
         private NotifyIcon _trayIcon;
         private ToolStripMenuItem _miAutoStartWeb;
         private volatile bool _updating = false;
+        private volatile bool _botInstalling = false;
         private bool _forceClose = false;
 
-        private const string CurrentVersion = "v1.2.5";
+        private const string CurrentVersion = "v1.2.6";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
         private const string ReleasesPageUrl = "https://github.com/ammejak/makima-san/releases/latest";
@@ -1173,6 +1175,8 @@ namespace MakimaCompanionApp
         {
             if (_webRunning) StopWebServer();
             StopProcess(ref _bridgeProc, "MCP Bridge");
+            StopProcess(ref _botInstallProc, "Discord Bot Setup");
+            _botInstalling = false;
             StopProcess(ref _botProc, "Discord Bot");
             StopProcess(ref _petProc, "Desktop Pet");
             UpdateBotUi(false);
@@ -1293,6 +1297,7 @@ namespace MakimaCompanionApp
 
         private void RestartBot()
         {
+            if (_botInstalling) return;
             if (_botProc != null && !_botProc.HasExited)
             {
                 StopProcess(ref _botProc, "Discord Bot");
@@ -1303,6 +1308,7 @@ namespace MakimaCompanionApp
 
         private void ToggleBot()
         {
+            if (_botInstalling) return;
             if (_botProc != null && !_botProc.HasExited)
             {
                 StopProcess(ref _botProc, "Discord Bot");
@@ -1314,6 +1320,17 @@ namespace MakimaCompanionApp
                 AppendLog("ERROR: discord-bot\\bot.js not found.");
                 return;
             }
+            string discordJsPkg = Path.Combine(_botDir, "node_modules", "discord.js", "package.json");
+            if (!File.Exists(discordJsPkg))
+            {
+                RunBotFirstTimeSetupThenStart();
+                return;
+            }
+            StartBotProcess();
+        }
+
+        private void StartBotProcess()
+        {
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo
@@ -1341,9 +1358,91 @@ namespace MakimaCompanionApp
             catch (Exception ex) { AppendLog("Failed to start Discord Bot: " + ex.Message); UpdateBotUi(false); }
         }
 
+        private void RunBotFirstTimeSetupThenStart()
+        {
+            if (_botInstalling) return;
+            _botInstalling = true;
+            _botStatusLbl.Text = "● First-time setup: running start_bot.bat (npm install)...";
+            _botStatusLbl.ForeColor = Color.FromArgb(242, 184, 102);
+            _btnBotToggle.Text = "Installing...";
+            _btnBotToggle.Enabled = false;
+            if (_btnBotRestart != null) _btnBotRestart.Enabled = false;
+            AppendLog("First time starting Discord Bot — running discord-bot\\start_bot.bat to install dependencies...");
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                int exitCode = -1;
+                try
+                {
+                    string batPath = Path.Combine(_botDir, "start_bot.bat");
+                    string args = File.Exists(batPath)
+                        ? "/c \"\"" + batPath + "\" --install-only\""
+                        : "/c npm install";
+                    ProcessStartInfo psi = new ProcessStartInfo
+                    {
+                        FileName = "cmd.exe",
+                        Arguments = args,
+                        WorkingDirectory = _botDir,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        StandardOutputEncoding = Encoding.UTF8,
+                        StandardErrorEncoding = Encoding.UTF8
+                    };
+                    Process proc = new Process { StartInfo = psi };
+                    proc.OutputDataReceived += (s, e) => { if (e.Data != null) AppendLog("[BOT SETUP] " + e.Data); };
+                    proc.ErrorDataReceived += (s, e) => { if (e.Data != null) AppendLog("[BOT SETUP] " + e.Data); };
+                    _botInstallProc = proc;
+                    proc.Start();
+                    proc.BeginOutputReadLine();
+                    proc.BeginErrorReadLine();
+                    proc.WaitForExit();
+                    exitCode = proc.ExitCode;
+                }
+                catch (Exception ex)
+                {
+                    AppendLog("[BOT SETUP ERR] " + ex.Message);
+                }
+                finally
+                {
+                    Process p = _botInstallProc;
+                    _botInstallProc = null;
+                    if (p != null) { try { p.Dispose(); } catch { } }
+                    _botInstalling = false;
+                }
+
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            _btnBotToggle.Enabled = true;
+                            if (_btnBotRestart != null) _btnBotRestart.Enabled = true;
+                            if (exitCode == 0 && !IsDisposed && !_forceClose)
+                            {
+                                AppendLog("First-time setup complete. Starting Makima Discord Bot...");
+                                StartBotProcess();
+                            }
+                            else
+                            {
+                                AppendLog("First-time Discord Bot setup failed (exit code " + exitCode + ").");
+                                UpdateBotUi(false);
+                            }
+                        }));
+                    }
+                    catch { }
+                }
+            });
+        }
+
         private void UpdateBotUi(bool running)
         {
             if (InvokeRequired) { try { BeginInvoke(new Action<bool>(UpdateBotUi), running); } catch { } return; }
+            _btnBotToggle.Enabled = !_botInstalling;
+            if (_btnBotRestart != null) _btnBotRestart.Enabled = !_botInstalling;
+            if (_botInstalling) return;
             _botStatusLbl.Text = running
                 ? "● Online (Running in background)"
                 : "● Offline · Reads local discord-bot/.env & persona.json";

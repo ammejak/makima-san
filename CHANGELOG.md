@@ -4,6 +4,14 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.6] — 2026-12-28
+
+### Added & Improved
+- **Auto First-Time Bot Setup (`MakimaSan.exe` + `start_bot.bat`):** Clicking **Start Bot** now automatically detects missing `discord-bot\node_modules\discord.js\package.json`, runs `discord-bot\start_bot.bat --install-only` in the background (streaming `[BOT SETUP]` logs into the Live Activity Log), and starts the Discord Bot automatically once dependencies finish installing.
+- **Included `start_bot.bat` in Standalone Discord Bot ZIP:** Added `discord-bot/start_bot.bat` to the release packaging workflow.
+
+---
+
 ## [v1.2.5] — 2026-12-28
 
 ### Added

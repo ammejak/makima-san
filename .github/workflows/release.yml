@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build & package (e.g. v1.2.5)'
+        description: 'Release tag to build & package (e.g. v1.2.6)'
         required: true
-        default: 'v1.2.5'
+        default: 'v1.2.6'
       draft:
         description: 'Create/keep release as a Draft for local testing before publishing'
         required: false
@@ -81,7 +81,7 @@ jobs:
           # Clean Discord Bot ZIP for standalone 24/7 hosts
           $botStage = "dist/discord-bot-$tag"
           New-Item -ItemType Directory -Force -Path "$botStage/discord-bot" | Out-Null
-          Copy-Item "discord-bot/bot.js", "discord-bot/package.json", "discord-bot/.env.example", "discord-bot/README.md" -Destination "$botStage/discord-bot" -Force
+          Copy-Item "discord-bot/bot.js", "discord-bot/package.json", "discord-bot/.env.example", "discord-bot/README.md", "discord-bot/start_bot.bat" -Destination "$botStage/discord-bot" -Force
           if (Test-Path "persona.example.json") {
             Copy-Item "persona.example.json" -Destination $botStage -Force
           }
