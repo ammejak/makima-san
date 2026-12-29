@@ -4,6 +4,14 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.8] — 2026-12-29
+
+### Added & Improved
+- **OBS Bottom-Left Gaming PiP Overlay (`lib/companion.css`, `lib/miyoria-features.js`):** Fixed full transparency for OBS Browser Source (hides room backdrop, FX canvas, hotspots, and QoL widgets cleanly) and added a Picture-in-Picture gaming mode anchored bottom-left by default (`?companion=1&overlay=1&pip=bl&frame=1`). Supports **Bottom-Left**, **Bottom-Right**, **Full**, **Framed** / **Cutout** (transparent no-frame), subtle speaking border glow, side-anchored typewriter subtitles, and a hover-only preview control bar (invisible inside OBS).
+- **Polished `MakimaSan.exe` UI (`MakimaLauncher.cs`):** Upgraded window sizing (`840×670`), `DoubleBuffered` obsidian-wine theme, Makima eye header badge, live pill status badges (Web / Discord / Version), crimson-gold accent bar, slim activity progress bar during updates & first-time bot install, hover-tinted buttons, bordered cards with colored left accent bars, **Copy OBS PiP** + **Preview PiP** + **Copy OBS Cutout URL**, and **Open Folder** buttons.
+
+---
+
 ## [v1.2.7] — 2026-12-28
 
 ### Added & Fixed

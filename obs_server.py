@@ -483,7 +483,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(200, {
                 'ok': True,
                 'server': 'obs_server.py',
-                'version': 'v1.2.7',
+                'version': 'v1.2.8',
                 'envExists': ENV_PATH.is_file(),
                 'personaExists': PERSONA_PATH.is_file(),
                 'memoryExists': (Path(ROOT) / 'discord-bot' / 'memory.json').is_file(),

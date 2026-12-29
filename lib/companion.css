@@ -2146,7 +2146,7 @@ body.csm-pet .csm-act-btn {
   color: var(--csm-cream);
 }
 
-/* ---------- OBS Broadcast Overlay Mode ---------- */
+/* ---------- OBS Broadcast Overlay & Gaming PiP Mode ---------- */
 #obsOverlayLayer {
   position: fixed;
   inset: 0;
@@ -2157,6 +2157,22 @@ body.csm-pet .csm-act-btn {
 body.obs-overlay-mode #obsOverlayLayer {
   display: block;
 }
+html:has(body.obs-overlay-mode),
+body.obs-overlay-mode,
+body.obs-overlay-mode #main,
+body.obs-overlay-mode #viewport,
+body.obs-overlay-mode #cv {
+  background: transparent !important;
+  background-image: none !important;
+}
+body.obs-overlay-mode #csmRoomWrap,
+body.obs-overlay-mode #csmAura,
+body.obs-overlay-mode #csmFxCanvas,
+body.obs-overlay-mode #csmHotspots,
+body.obs-overlay-mode #mqQuickChips,
+body.obs-overlay-mode #mqFocusPill,
+body.obs-overlay-mode #mqPttBadge,
+body.obs-overlay-mode #gcToolToast,
 body.obs-overlay-mode #csmHud,
 body.obs-overlay-mode #csmRestoreBtn,
 body.obs-overlay-mode #csmReturnStage,
@@ -2166,9 +2182,48 @@ body.obs-overlay-mode #stageLabel,
 body.obs-overlay-mode #stageTools {
   display: none !important;
 }
-body.obs-overlay-mode,
 body.obs-overlay-mode #stage {
   background: transparent !important;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+body.obs-overlay-mode.obs-pip-bl #stage,
+body.obs-overlay-mode.obs-pip-br #stage {
+  position: fixed !important;
+  bottom: 18px !important;
+  left: 18px !important;
+  right: auto !important;
+  top: auto !important;
+  inset: auto auto 18px 18px !important;
+  width: clamp(270px, 23vw, 420px) !important;
+  height: clamp(320px, 44vh, 520px) !important;
+  border-radius: 20px;
+  overflow: hidden;
+  z-index: 10020 !important;
+}
+body.obs-overlay-mode.obs-pip-br #stage {
+  left: auto !important;
+  right: 18px !important;
+  inset: auto 18px 18px auto !important;
+}
+body.obs-overlay-mode.obs-pip-bl #stage #cv,
+body.obs-overlay-mode.obs-pip-br #stage #cv {
+  width: 100% !important;
+  height: 100% !important;
+  display: block;
+}
+body.obs-overlay-mode.obs-pip-framed #stage {
+  background: radial-gradient(circle at 50% 85%, rgba(44, 16, 28, 0.72), rgba(14, 7, 11, 0.52)) !important;
+  border: 1.5px solid rgba(255, 207, 146, 0.38);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+body.obs-overlay-mode.obs-pip-framed.obs-speaking #stage {
+  border-color: rgba(242, 184, 102, 0.85);
+  box-shadow: 0 0 0 2px rgba(224, 90, 109, 0.45), 0 16px 46px rgba(224, 90, 109, 0.35);
+}
+body.obs-overlay-mode.obs-pip-cutout #stage {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 .obs-voice-bars {
   position: fixed;
@@ -2178,6 +2233,20 @@ body.obs-overlay-mode #stage {
   display: flex;
   flex-direction: column;
   gap: 5px;
+}
+body.obs-overlay-mode.obs-pip-bl .obs-voice-bars {
+  left: 28px;
+  bottom: 32px;
+  top: auto;
+  transform: none;
+}
+body.obs-overlay-mode.obs-pip-br .obs-voice-bars {
+  left: auto;
+  right: 28px;
+  bottom: 32px;
+  top: auto;
+  transform: none;
+  align-items: flex-end;
 }
 .obs-vbar {
   display: block;
@@ -2195,19 +2264,30 @@ body.obs-overlay-mode #stage {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 14px;
+  padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(16, 8, 13, 0.76);
-  border: 1px solid rgba(255, 207, 146, 0.32);
+  background: rgba(16, 8, 13, 0.8);
+  border: 1px solid rgba(255, 207, 146, 0.36);
   backdrop-filter: blur(10px);
   font-family: var(--csm-sans);
-  font-size: 11.5px;
+  font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--csm-cream);
 }
+body.obs-overlay-mode.obs-pip-bl .obs-top-badge {
+  left: 22px;
+  bottom: calc(clamp(320px, 44vh, 520px) + 26px);
+  top: auto;
+}
+body.obs-overlay-mode.obs-pip-br .obs-top-badge {
+  left: auto;
+  right: 22px;
+  bottom: calc(clamp(320px, 44vh, 520px) + 26px);
+  top: auto;
+}
 .obs-emotion-dot {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: #f2b866;
   box-shadow: 0 0 12px #f2b866;
@@ -2221,22 +2301,43 @@ body.obs-overlay-mode #stage {
   background: rgba(255, 255, 255, 0.09);
   font-size: 10px;
 }
-#obsOverlayExit {
+#obsPreviewControls {
   position: fixed;
-  top: 18px;
-  right: 20px;
-  pointer-events: auto;
-  opacity: 0.14;
-  padding: 7px 12px;
+  top: 14px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 228, 190, 0.28);
-  background: rgba(16, 8, 13, 0.82);
-  color: var(--csm-cream);
-  font-size: 11.5px;
-  cursor: pointer;
+  background: rgba(16, 8, 13, 0.86);
+  border: 1px solid rgba(255, 207, 146, 0.3);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  opacity: 0;
   transition: opacity 0.2s ease;
+  z-index: 10040;
 }
-#obsOverlayExit:hover { opacity: 1; }
+#obsPreviewControls:hover,
+#obsPreviewControls:focus-within {
+  opacity: 1;
+}
+#obsPreviewControls button {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 228, 190, 0.22);
+  background: rgba(255, 240, 222, 0.06);
+  color: var(--csm-cream);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#obsPreviewControls button:hover,
+#obsPreviewControls button.active {
+  background: rgba(224, 90, 109, 0.34);
+  border-color: rgba(242, 184, 102, 0.65);
+  color: #fff;
+}
 .obs-subtitle-wrap {
   position: fixed;
   left: 0;
@@ -2246,11 +2347,25 @@ body.obs-overlay-mode #stage {
   justify-content: center;
   padding: 0 36px;
 }
+body.obs-overlay-mode.obs-pip-bl .obs-subtitle-wrap {
+  left: calc(clamp(270px, 23vw, 420px) + 32px);
+  right: 28px;
+  bottom: 26px;
+  justify-content: flex-start;
+  padding: 0;
+}
+body.obs-overlay-mode.obs-pip-br .obs-subtitle-wrap {
+  left: 28px;
+  right: calc(clamp(270px, 23vw, 420px) + 32px);
+  bottom: 26px;
+  justify-content: flex-end;
+  padding: 0;
+}
 .obs-subtitle-card {
   max-width: min(820px, 88vw);
   padding: 13px 22px;
   border-radius: 16px;
-  background: rgba(14, 7, 11, 0.82);
+  background: rgba(14, 7, 11, 0.84);
   border: 1px solid rgba(255, 207, 146, 0.34);
   box-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
   color: #fff6ea;
@@ -2261,6 +2376,18 @@ body.obs-overlay-mode #stage {
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 0.22s ease, transform 0.22s ease;
+}
+body.obs-overlay-mode.obs-pip-bl .obs-subtitle-card {
+  max-width: min(560px, 100%);
+  text-align: left;
+  font-size: 17px;
+  padding: 11px 18px;
+}
+body.obs-overlay-mode.obs-pip-br .obs-subtitle-card {
+  max-width: min(560px, 100%);
+  text-align: right;
+  font-size: 17px;
+  padding: 11px 18px;
 }
 .obs-subtitle-card.has-text {
   opacity: 1;

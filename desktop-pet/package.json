@@ -1,6 +1,6 @@
 {
   "name": "makima-desktop-pet",
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "Transparent always-on-top Desktop Pet wrapper for Makima 2.5D Companion",
   "main": "main.js",
   "scripts": {

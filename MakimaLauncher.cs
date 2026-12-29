@@ -15,8 +15,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Makima-san Local Desktop Suite")]
 [assembly: AssemblyProduct("Makima-san")]
-[assembly: AssemblyVersion("1.2.7.0")]
-[assembly: AssemblyFileVersion("1.2.7.0")]
+[assembly: AssemblyVersion("1.2.8.0")]
+[assembly: AssemblyFileVersion("1.2.8.0")]
 
 namespace MakimaCompanionApp
 {
@@ -46,6 +46,9 @@ namespace MakimaCompanionApp
         private Process _petProc;
 
         private Label _compactStatusLbl;
+        private Label _webPillLbl;
+        private Label _botPillLbl;
+        private ProgressBar _activityBar;
         private Label _botStatusLbl;
         private Label _webStatusLbl;
         private Label _bridgeStatusLbl;
@@ -62,7 +65,7 @@ namespace MakimaCompanionApp
         private volatile bool _botInstalling = false;
         private bool _forceClose = false;
 
-        private const string CurrentVersion = "v1.2.7";
+        private const string CurrentVersion = "v1.2.8";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
         private const string CompareMainApiBase = "https://api.github.com/repos/ammejak/makima-san/compare/";
@@ -121,10 +124,11 @@ namespace MakimaCompanionApp
             LoadLauncherPrefs();
 
             Text = "Makima-san · Local Control Suite (" + CurrentVersion + ")";
-            Size = new Size(800, 640);
-            MinimumSize = new Size(720, 540);
+            DoubleBuffered = true;
+            Size = new Size(840, 670);
+            MinimumSize = new Size(760, 560);
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(18, 10, 15);
+            BackColor = Color.FromArgb(16, 9, 14);
             ForeColor = Color.FromArgb(255, 244, 232);
             Font = new Font("Segoe UI", 9.5f);
 
@@ -138,7 +142,7 @@ namespace MakimaCompanionApp
             Shown += (s, e) =>
             {
                 AppendLog("Makima-san " + CurrentVersion + " ready (" + _baseDir + ").");
-                AppendLog("Tip: Click 'Open Dashboard' and open Settings (gear icon) to manage all .env keys, persona.json, and QoL toggles in one place.");
+                AppendLog("Tip: Click 'Copy OBS PiP' for bottom-left transparent gaming PiP inside OBS Browser Source.");
                 if (_autoStartWeb && !_webRunning)
                 {
                     StartWebServer();
@@ -154,21 +158,30 @@ namespace MakimaCompanionApp
             };
         }
 
-        private Icon CreateMakimaEyeIcon()
+        private Bitmap CreateMakimaEyeBitmap(int size)
         {
-            Bitmap bmp = new Bitmap(64, 64);
+            Bitmap bmp = new Bitmap(size, size);
             using (Graphics g = Graphics.FromImage(bmp))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.FromArgb(28, 12, 19));
-                using (Pen pOuter = new Pen(Color.FromArgb(242, 184, 102), 4f))
-                    g.DrawEllipse(pOuter, 8, 8, 48, 48);
-                using (Pen pMid = new Pen(Color.FromArgb(224, 90, 109), 3.2f))
-                    g.DrawEllipse(pMid, 18, 18, 28, 28);
+                float s = size / 64f;
+                using (Pen pOuter = new Pen(Color.FromArgb(242, 184, 102), Math.Max(1.8f, 4f * s)))
+                    g.DrawEllipse(pOuter, 8f * s, 8f * s, 48f * s, 48f * s);
+                using (Pen pMid = new Pen(Color.FromArgb(224, 90, 109), Math.Max(1.4f, 3.2f * s)))
+                    g.DrawEllipse(pMid, 18f * s, 18f * s, 28f * s, 28f * s);
                 using (Brush bCore = new SolidBrush(Color.FromArgb(242, 184, 102)))
-                    g.FillEllipse(bCore, 27, 27, 10, 10);
+                    g.FillEllipse(bCore, 27f * s, 27f * s, 10f * s, 10f * s);
             }
-            return Icon.FromHandle(bmp.GetHicon());
+            return bmp;
+        }
+
+        private Icon CreateMakimaEyeIcon()
+        {
+            using (Bitmap bmp = CreateMakimaEyeBitmap(64))
+            {
+                return Icon.FromHandle(bmp.GetHicon());
+            }
         }
 
         private static GraphicsPath CreateRoundRectPath(Rectangle rect, int radius)
@@ -206,38 +219,92 @@ namespace MakimaCompanionApp
             ctrl.HandleCreated += updateRegion;
         }
 
+        private void SetActivityBusy(bool busy)
+        {
+            if (_activityBar == null || IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action<bool>(SetActivityBusy), busy); } catch { }
+                return;
+            }
+            _activityBar.Visible = busy;
+        }
+
         private Button MakeBtn(string text, Color bg, Color fg, int minWidth = 96, bool isPrimary = false, bool isSubtle = false)
         {
+            Color hoverBg = ControlPaint.Light(bg, isPrimary ? 0.14f : 0.16f);
             Button b = new Button
             {
                 Text = text,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                MinimumSize = new Size(minWidth, isSubtle ? 28 : 34),
-                Padding = new Padding(isSubtle ? 6 : 10, 0, isSubtle ? 6 : 10, 0),
+                MinimumSize = new Size(minWidth, isSubtle ? 27 : 34),
+                Padding = new Padding(isSubtle ? 8 : 11, 0, isSubtle ? 8 : 11, 0),
                 FlatStyle = FlatStyle.Flat,
                 BackColor = bg,
                 ForeColor = fg,
-                Font = new Font(isPrimary ? "Segoe UI Semibold" : "Segoe UI", isSubtle ? 8.5f : 9f),
+                Font = new Font(isPrimary ? "Segoe UI Semibold" : "Segoe UI", isSubtle ? 8.4f : 9f),
                 Cursor = Cursors.Hand,
                 Margin = new Padding(6, 3, 0, 3)
             };
             b.FlatAppearance.BorderSize = isPrimary ? 0 : 1;
-            b.FlatAppearance.BorderColor = isSubtle ? Color.FromArgb(56, 36, 48) : Color.FromArgb(88, 60, 74);
-            ApplyRoundedCorners(b, 8);
+            b.FlatAppearance.BorderColor = isSubtle ? Color.FromArgb(62, 38, 52) : Color.FromArgb(92, 60, 76);
+            b.MouseEnter += (s, e) => { if (b.Enabled) b.BackColor = hoverBg; };
+            b.MouseLeave += (s, e) => { b.BackColor = bg; };
+            ApplyRoundedCorners(b, 7);
             return b;
         }
 
-        private Panel MakeCard(string titleText, out Label statusLabel, string initialStatus, Color cardBg, Color muted, Button[] primaryButtons, Button[] secondaryButtons = null)
+        private Label MakePill(string text, Color bg, Color fg)
         {
+            Label lbl = new Label
+            {
+                Text = text,
+                AutoSize = true,
+                BackColor = bg,
+                ForeColor = fg,
+                Font = new Font("Segoe UI Semibold", 7.8f),
+                Padding = new Padding(8, 3, 8, 3),
+                Margin = new Padding(0, 2, 6, 0)
+            };
+            ApplyRoundedCorners(lbl, 9);
+            return lbl;
+        }
+
+        private Panel MakeCard(string titleText, out Label statusLabel, string initialStatus, Color cardBg, Color muted, Color accentColor, Button[] primaryButtons, Button[] secondaryButtons = null)
+        {
+            Panel borderWrap = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.FromArgb(52, 30, 44),
+                Padding = new Padding(1),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+
+            Panel innerShell = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = cardBg
+            };
+
+            Panel accentBar = new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 4,
+                BackColor = accentColor
+            };
+
             TableLayoutPanel card = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = cardBg,
-                Padding = new Padding(16, 11, 16, 11),
-                Margin = new Padding(0, 0, 0, 10),
+                Padding = new Padding(14, 12, 14, 12),
                 ColumnCount = 2,
                 RowCount = secondaryButtons != null && secondaryButtons.Length > 0 ? 2 : 1
             };
@@ -245,7 +312,6 @@ namespace MakimaCompanionApp
             card.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             if (card.RowCount > 1) card.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            ApplyRoundedCorners(card, 8);
 
             FlowLayoutPanel left = new FlowLayoutPanel
             {
@@ -254,20 +320,20 @@ namespace MakimaCompanionApp
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = false,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0, 2, 10, 2)
+                Margin = new Padding(0, 2, 12, 2)
             };
             Label lblTitle = new Label
             {
                 Text = titleText,
                 Font = new Font("Segoe UI Semibold", 10.2f),
-                ForeColor = Color.White,
+                ForeColor = Color.FromArgb(255, 246, 238),
                 AutoSize = true,
-                Margin = new Padding(0, 0, 0, 3)
+                Margin = new Padding(0, 0, 0, 4)
             };
             statusLabel = new Label
             {
                 Text = initialStatus,
-                Font = new Font("Segoe UI", 8.8f),
+                Font = new Font("Segoe UI", 8.6f),
                 ForeColor = muted,
                 AutoSize = true,
                 Margin = new Padding(0)
@@ -301,21 +367,27 @@ namespace MakimaCompanionApp
                     AutoSizeMode = AutoSizeMode.GrowAndShrink,
                     WrapContents = false,
                     Anchor = AnchorStyles.Right,
-                    Margin = new Padding(0, 6, 0, 0)
+                    Margin = new Padding(0, 8, 0, 0)
                 };
                 for (int i = 0; i < secondaryButtons.Length; i++) footerRow.Controls.Add(secondaryButtons[i]);
                 card.Controls.Add(footerRow, 1, 1);
             }
-            return card;
+
+            innerShell.Controls.Add(card);
+            innerShell.Controls.Add(accentBar);
+            borderWrap.Controls.Add(innerShell);
+            ApplyRoundedCorners(borderWrap, 9);
+            ApplyRoundedCorners(innerShell, 8);
+            return borderWrap;
         }
 
-        private void CopyObsUrlToClipboard()
+        private void CopyObsUrlToClipboard(bool framed)
         {
-            string obsUrl = "http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1";
+            string obsUrl = "http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1&pip=bl&frame=" + (framed ? "1" : "0");
             try
             {
                 Clipboard.SetText(obsUrl);
-                AppendLog("Copied OBS Browser Source URL to clipboard: " + obsUrl);
+                AppendLog("Copied OBS " + (framed ? "Bottom-Left PiP" : "Cutout (No Frame)") + " URL: " + obsUrl);
             }
             catch (Exception ex)
             {
@@ -323,42 +395,68 @@ namespace MakimaCompanionApp
             }
         }
 
+        private void OpenAppFolder()
+        {
+            try { Process.Start("explorer.exe", "\"" + _baseDir + "\""); }
+            catch (Exception ex) { AppendLog("Could not open folder: " + ex.Message); }
+        }
+
         private void UpdateCompactStatus()
         {
-            if (_compactStatusLbl == null) return;
             if (InvokeRequired) { try { BeginInvoke(new Action(UpdateCompactStatus)); } catch { } return; }
             bool botOn = _botProc != null && !_botProc.HasExited;
-            string webTxt = _webRunning ? ("● Web :" + _webPort + " Online") : "○ Web Stopped";
-            string botTxt = botOn ? "● Discord Bot Online" : "○ Discord Bot Offline";
-            _compactStatusLbl.Text = webTxt + "   ·   " + botTxt + "   ·   " + CurrentVersion;
-            _compactStatusLbl.ForeColor = (_webRunning || botOn)
-                ? Color.FromArgb(134, 239, 172)
-                : Color.FromArgb(195, 175, 182);
+            if (_webPillLbl != null)
+            {
+                _webPillLbl.Text = _webRunning ? ("● WEB :" + _webPort) : "○ WEB OFF";
+                _webPillLbl.BackColor = _webRunning ? Color.FromArgb(20, 56, 42) : Color.FromArgb(44, 24, 36);
+                _webPillLbl.ForeColor = _webRunning ? Color.FromArgb(134, 239, 172) : Color.FromArgb(195, 175, 182);
+            }
+            if (_botPillLbl != null)
+            {
+                _botPillLbl.Text = botOn ? "● BOT ONLINE" : "○ BOT OFF";
+                _botPillLbl.BackColor = botOn ? Color.FromArgb(20, 56, 42) : Color.FromArgb(44, 24, 36);
+                _botPillLbl.ForeColor = botOn ? Color.FromArgb(134, 239, 172) : Color.FromArgb(195, 175, 182);
+            }
+            if (_compactStatusLbl != null)
+            {
+                _compactStatusLbl.Text = (_webRunning ? ("Web :" + _webPort) : "Web Stopped") + " · " + (botOn ? "Bot Online" : "Bot Offline") + " · " + CurrentVersion;
+            }
         }
 
         private void BuildUI()
         {
-            Color cardBg = Color.FromArgb(30, 16, 25);
+            Color cardBg = Color.FromArgb(28, 15, 24);
             Color gold = Color.FromArgb(242, 184, 102);
             Color crimson = Color.FromArgb(196, 52, 82);
+            Color roseGold = Color.FromArgb(218, 136, 138);
             Color muted = Color.FromArgb(195, 175, 182);
-            Color subtleBtn = Color.FromArgb(44, 24, 36);
-            Color footerBtn = Color.FromArgb(35, 19, 29);
+            Color subtleBtn = Color.FromArgb(46, 26, 38);
+            Color footerBtn = Color.FromArgb(36, 20, 30);
 
-            // Header with compact Web + Discord status indicator & clean actions
+            // Header with Makima eye badge, live status pills & action bar
             TableLayoutPanel header = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(18, 12, 18, 12),
-                BackColor = Color.FromArgb(24, 12, 19),
-                ColumnCount = 2,
+                Padding = new Padding(18, 14, 18, 12),
+                BackColor = Color.FromArgb(22, 11, 18),
+                ColumnCount = 3,
                 RowCount = 1
             };
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             header.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            PictureBox logoBox = new PictureBox
+            {
+                Image = CreateMakimaEyeBitmap(34),
+                Size = new Size(34, 34),
+                SizeMode = PictureBoxSizeMode.StretchImage,
+                Margin = new Padding(0, 6, 12, 0)
+            };
+            ApplyRoundedCorners(logoBox, 8);
 
             FlowLayoutPanel titleStack = new FlowLayoutPanel
             {
@@ -370,22 +468,39 @@ namespace MakimaCompanionApp
             };
             Label title = new Label
             {
-                Text = "MAKIMA-SAN · LOCAL CONTROL SUITE",
-                Font = new Font("Segoe UI Semibold", 12.8f),
+                Text = "MAKIMA-SAN",
+                Font = new Font("Segoe UI Semibold", 13.5f),
                 ForeColor = gold,
                 AutoSize = true,
-                Margin = new Padding(0, 0, 0, 2)
+                Margin = new Padding(0, 0, 0, 0)
             };
-            _compactStatusLbl = new Label
+            Label subtitle = new Label
             {
-                Text = "○ Web Stopped   ·   ○ Discord Bot Offline   ·   " + CurrentVersion,
-                Font = new Font("Segoe UI Semibold", 8.6f),
+                Text = "LOCAL CONTROL SUITE & OBS PIP STUDIO",
+                Font = new Font("Segoe UI", 7.4f),
                 ForeColor = muted,
                 AutoSize = true,
+                Margin = new Padding(1, 0, 0, 4)
+            };
+            FlowLayoutPanel pills = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                WrapContents = false,
                 Margin = new Padding(0)
             };
+            _webPillLbl = MakePill("○ WEB OFF", subtleBtn, muted);
+            _botPillLbl = MakePill("○ BOT OFF", subtleBtn, muted);
+            Label verPill = MakePill(CurrentVersion, Color.FromArgb(62, 40, 22), gold);
+            pills.Controls.Add(_webPillLbl);
+            pills.Controls.Add(_botPillLbl);
+            pills.Controls.Add(verPill);
+
+            _compactStatusLbl = new Label { Visible = false };
             titleStack.Controls.Add(title);
-            titleStack.Controls.Add(_compactStatusLbl);
+            titleStack.Controls.Add(subtitle);
+            titleStack.Controls.Add(pills);
 
             FlowLayoutPanel headBtns = new FlowLayoutPanel
             {
@@ -394,11 +509,11 @@ namespace MakimaCompanionApp
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = false,
                 Anchor = AnchorStyles.Right,
-                Margin = new Padding(10, 4, 0, 0)
+                Margin = new Padding(10, 8, 0, 0)
             };
-            Button btnStartLocal = MakeBtn("Start All", gold, Color.FromArgb(24, 10, 16), 96, true, false);
+            Button btnStartLocal = MakeBtn("Start All", gold, Color.FromArgb(24, 10, 16), 94, true, false);
             btnStartLocal.Click += (s, e) => StartAllLocal();
-            Button btnStopAll = MakeBtn("Stop All", subtleBtn, Color.FromArgb(252, 165, 165), 84, false, false);
+            Button btnStopAll = MakeBtn("Stop All", subtleBtn, Color.FromArgb(252, 165, 165), 82, false, false);
             btnStopAll.Click += (s, e) => StopAllServices();
 
             ContextMenuStrip moreMenu = new ContextMenuStrip();
@@ -413,18 +528,20 @@ namespace MakimaCompanionApp
             };
             moreMenu.Items.Add(_miAutoStartWeb);
             moreMenu.Items.Add("Copy Local URL", null, (s, e) => CopyLocalUrlToClipboard());
-            moreMenu.Items.Add("Open OBS Overlay Preview", null, (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1"); });
+            moreMenu.Items.Add("Copy OBS Cutout URL (No Frame)", null, (s, e) => CopyObsUrlToClipboard(false));
+            moreMenu.Items.Add("Open OBS PiP Preview", null, (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1&pip=bl&frame=1"); });
             moreMenu.Items.Add("Open Live Site (GitHub Pages)", null, (s, e) => OpenUrl(LiveSiteUrl));
+            moreMenu.Items.Add("Open App Folder", null, (s, e) => OpenAppFolder());
             moreMenu.Items.Add("Edit discord-bot/.env in Notepad", null, (s, e) => OpenEnvFile());
             moreMenu.Items.Add(new ToolStripSeparator());
             moreMenu.Items.Add("Check & Install Update (" + CurrentVersion + ")", null, (s, e) => CheckForUpdatesAsync(false));
             moreMenu.Items.Add(new ToolStripSeparator());
             moreMenu.Items.Add("Uninstall Makima-san...", null, (s, e) => UninstallMakima());
 
-            _btnUpdate = MakeBtn("Update", subtleBtn, gold, 88, false, false);
+            _btnUpdate = MakeBtn("Update", subtleBtn, gold, 86, false, false);
             _btnUpdate.Click += (s, e) => CheckForUpdatesAsync(false);
 
-            Button btnMore = MakeBtn("⋯", subtleBtn, muted, 40, false, false);
+            Button btnMore = MakeBtn("⋯", subtleBtn, muted, 38, false, false);
             btnMore.Click += (s, e) => moreMenu.Show(btnMore, new Point(0, btnMore.Height));
 
             headBtns.Controls.Add(btnStartLocal);
@@ -432,8 +549,25 @@ namespace MakimaCompanionApp
             headBtns.Controls.Add(_btnUpdate);
             headBtns.Controls.Add(btnMore);
 
-            header.Controls.Add(titleStack, 0, 0);
-            header.Controls.Add(headBtns, 1, 0);
+            header.Controls.Add(logoBox, 0, 0);
+            header.Controls.Add(titleStack, 1, 0);
+            header.Controls.Add(headBtns, 2, 0);
+
+            Panel accentDivider = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 2,
+                BackColor = Color.FromArgb(146, 46, 68)
+            };
+
+            _activityBar = new ProgressBar
+            {
+                Dock = DockStyle.Top,
+                Height = 4,
+                Style = ProgressBarStyle.Marquee,
+                MarqueeAnimationSpeed = 24,
+                Visible = false
+            };
 
             // Cards container
             TableLayoutPanel controls = new TableLayoutPanel
@@ -441,7 +575,7 @@ namespace MakimaCompanionApp
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(18, 12, 18, 4),
+                Padding = new Padding(18, 14, 18, 4),
                 ColumnCount = 1,
                 RowCount = 3
             };
@@ -450,25 +584,28 @@ namespace MakimaCompanionApp
             controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             controls.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            // Card 1: Web Dashboard & Embedded Local Server (Primary row + Secondary footer)
+            // Card 1: Web Dashboard & OBS Gaming PiP
             Button btnOpenDashboard = MakeBtn("Open Dashboard", gold, Color.FromArgb(24, 10, 16), 132, true, false);
             btnOpenDashboard.Click += (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"); };
-            _btnWebToggle = MakeBtn("Start Web", subtleBtn, Color.White, 102, false, false);
+            _btnWebToggle = MakeBtn("Start Web", subtleBtn, Color.White, 100, false, false);
             _btnWebToggle.Click += (s, e) => ToggleWeb();
 
-            Button btnCopyObs = MakeBtn("Copy OBS URL", footerBtn, gold, 106, false, true);
-            btnCopyObs.Click += (s, e) => CopyObsUrlToClipboard();
+            Button btnCopyObs = MakeBtn("Copy OBS PiP", footerBtn, gold, 108, false, true);
+            btnCopyObs.Click += (s, e) => CopyObsUrlToClipboard(true);
+            Button btnPreviewPip = MakeBtn("Preview PiP", footerBtn, Color.FromArgb(255, 224, 196), 94, false, true);
+            btnPreviewPip.Click += (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1&pip=bl&frame=1"); };
             Button btnLiveSite = MakeBtn("Live Site ↗", footerBtn, Color.FromArgb(167, 243, 208), 88, false, true);
             btnLiveSite.Click += (s, e) => OpenUrl(LiveSiteUrl);
 
             Panel webCard = MakeCard(
-                "Makima-san Web Companion & Unified Settings",
+                "Web Companion & OBS Gaming PiP",
                 out _webStatusLbl,
-                "● Stopped · Local .env & persona.json Control Center",
+                "● Stopped · Local .env, persona.json & Bottom-Left Stream PiP",
                 cardBg,
                 muted,
+                gold,
                 new Button[] { btnOpenDashboard, _btnWebToggle },
-                new Button[] { btnCopyObs, btnLiveSite }
+                new Button[] { btnCopyObs, btnPreviewPip, btnLiveSite }
             );
 
             // Card 2: Discord Voice & Slash Commands Bot
@@ -481,9 +618,10 @@ namespace MakimaCompanionApp
             Panel botCard = MakeCard(
                 "Discord Voice & Slash Commands Bot",
                 out _botStatusLbl,
-                "● Offline · Reads local discord-bot/.env & persona.json",
+                "● Offline · Auto-installs via start_bot.bat on first launch",
                 cardBg,
                 muted,
+                crimson,
                 new Button[] { _btnBotToggle, _btnBotRestart, btnWebSettings }
             );
 
@@ -502,6 +640,7 @@ namespace MakimaCompanionApp
                 "● Bridge stopped · Pet closed",
                 cardBg,
                 muted,
+                roseGold,
                 new Button[] { _btnBridgeToggle, _btnPetToggle },
                 new Button[] { btnCheck, btnUninstall }
             );
@@ -511,41 +650,55 @@ namespace MakimaCompanionApp
             controls.Controls.Add(petCard, 0, 2);
 
             // Log area
-            Panel logWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 4, 18, 14) };
-            Panel logHead = new Panel { Dock = DockStyle.Top, Height = 24 };
-            Label logLbl = new Label { Text = "LIVE ACTIVITY LOG", Dock = DockStyle.Left, AutoSize = true, Padding = new Padding(0, 4, 0, 0), Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = gold };
-            Button btnClearLog = new Button
+            Panel logWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 6, 18, 16) };
+            Panel logHead = new Panel { Dock = DockStyle.Top, Height = 26 };
+            Label logLbl = new Label { Text = "LIVE ACTIVITY LOG", Dock = DockStyle.Left, AutoSize = true, Padding = new Padding(0, 5, 0, 0), Font = new Font("Segoe UI Semibold", 8.2f), ForeColor = gold };
+            FlowLayoutPanel logBtns = new FlowLayoutPanel
             {
-                Text = "Clear Log",
+                FlowDirection = FlowDirection.LeftToRight,
+                AutoSize = true,
                 Dock = DockStyle.Right,
-                Width = 72,
-                Height = 20,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = footerBtn,
-                ForeColor = muted,
-                Font = new Font("Segoe UI", 8f),
-                Cursor = Cursors.Hand
+                WrapContents = false,
+                Margin = new Padding(0)
             };
-            btnClearLog.FlatAppearance.BorderColor = Color.FromArgb(68, 42, 54);
+            Button btnOpenFolder = MakeBtn("Open Folder", footerBtn, muted, 84, false, true);
+            btnOpenFolder.MinimumSize = new Size(84, 22);
+            btnOpenFolder.Margin = new Padding(0, 0, 6, 0);
+            btnOpenFolder.Click += (s, e) => OpenAppFolder();
+            Button btnClearLog = MakeBtn("Clear Log", footerBtn, muted, 72, false, true);
+            btnClearLog.MinimumSize = new Size(72, 22);
+            btnClearLog.Margin = new Padding(0);
             btnClearLog.Click += (s, e) => { if (_logBox != null) _logBox.Clear(); };
+            logBtns.Controls.Add(btnOpenFolder);
+            logBtns.Controls.Add(btnClearLog);
             logHead.Controls.Add(logLbl);
-            logHead.Controls.Add(btnClearLog);
+            logHead.Controls.Add(logBtns);
+
+            Panel logBorder = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(52, 30, 44),
+                Padding = new Padding(1)
+            };
             _logBox = new TextBox
             {
                 Dock = DockStyle.Fill,
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
-                BackColor = Color.FromArgb(13, 7, 12),
+                BackColor = Color.FromArgb(11, 6, 10),
                 ForeColor = Color.FromArgb(236, 224, 228),
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
                 Font = new Font("Consolas", 9f)
             };
-            logWrap.Controls.Add(_logBox);
+            logBorder.Controls.Add(_logBox);
+            logWrap.Controls.Add(logBorder);
             logWrap.Controls.Add(logHead);
 
             Controls.Add(logWrap);
             Controls.Add(controls);
+            Controls.Add(_activityBar);
+            Controls.Add(accentDivider);
             Controls.Add(header);
         }
 
@@ -1186,6 +1339,7 @@ namespace MakimaCompanionApp
             StopProcess(ref _bridgeProc, "MCP Bridge");
             StopProcess(ref _botInstallProc, "Discord Bot Setup");
             _botInstalling = false;
+            SetActivityBusy(false);
             StopProcess(ref _botProc, "Discord Bot");
             StopProcess(ref _petProc, "Desktop Pet");
             UpdateBotUi(false);
@@ -1381,6 +1535,7 @@ namespace MakimaCompanionApp
         {
             if (_botInstalling) return;
             _botInstalling = true;
+            SetActivityBusy(true);
             _botStatusLbl.Text = "● First-time setup: running start_bot.bat (npm install)...";
             _botStatusLbl.ForeColor = Color.FromArgb(242, 184, 102);
             _btnBotToggle.Text = "Installing...";
@@ -1429,6 +1584,7 @@ namespace MakimaCompanionApp
                     _botInstallProc = null;
                     if (p != null) { try { p.Dispose(); } catch { } }
                     _botInstalling = false;
+                    SetActivityBusy(false);
                 }
 
                 if (!IsDisposed && IsHandleCreated)
@@ -1735,6 +1891,7 @@ namespace MakimaCompanionApp
             _btnUpdate.BackColor = backColor;
             _btnUpdate.ForeColor = foreColor;
             _btnUpdate.Enabled = enabled;
+            if (_activityBar != null) _activityBar.Visible = (!enabled && _updating) || _botInstalling;
         }
 
         private void CheckForUpdatesAsync(bool silent)

@@ -9,7 +9,7 @@
 
 <p>
   <a href="https://ammejak.github.io/makima-san/"><img src="https://img.shields.io/badge/Live%20PWA-ammejak.github.io%2Fmakima--san-c9384a?style=for-the-badge" alt="Live PWA"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.7-f2b866?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.8-f2b866?style=for-the-badge" alt="Changelog"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2b866?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/2.5D%20Rig-WebGL%20PSD-2b121d?style=for-the-badge" alt="WebGL 2.5D PSD">
   <img src="https://img.shields.io/badge/TTS-Beras--TTS%20(BM)%20%7C%20ElevenLabs%20%7C%20OpenAI-2b121d?style=for-the-badge" alt="Multi-TTS">
@@ -30,10 +30,10 @@
 ---
 
 <!-- WHATS_NEW_START -->
-## What's New (`v1.2.7`)
+## What's New (`v1.2.8`)
 
-- **Suite & Small-Fix In-App Updater:** `MakimaSan.exe` now detects **both** new GitHub Releases (full suite + EXE) **and** small fixes pushed to `main` (**`Fix +N`** button), preserving `.env`, `persona.json`, `memory.json`, `launcher.ini`, and `node_modules`.
-- **5 Targeted Fixes:** Explicit **Save Gist** / **Disconnect / Clear** + inline HTTP error feedback, dynamic Gist config & local memory flush, deduplicated `1011` quota fallback (persisting `gemini-3.8-live`), `@Makima join` already-in-VC guard (`"Already in vc."`), and **`Makimasan`** tab title.
+- **OBS Gaming PiP Overlay (Bottom-Left):** True transparent OBS Browser Source (`?companion=1&overlay=1&pip=bl&frame=1`) with **BL / BR / Full** layouts, **Framed / Cutout** toggle, speaking glow, side-anchored typewriter subtitles, and hover-only preview controls (invisible in OBS).
+- **Polished `MakimaSan.exe` Launcher UI:** Makima eye badge, live Web/Bot/Version pill badges, colored left-accent bordered cards, hover-tinted buttons, activity progress bar during updates/bot setup, **Copy OBS PiP**, **Preview PiP**, **Copy OBS Cutout URL**, and **Open Folder**.
 
 *Looking for older releases? See [`CHANGELOG.md`](CHANGELOG.md).*
 <!-- WHATS_NEW_END -->
