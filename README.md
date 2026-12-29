@@ -9,7 +9,7 @@
 
 <p>
   <a href="https://ammejak.github.io/makima-san/"><img src="https://img.shields.io/badge/Live%20PWA-ammejak.github.io%2Fmakima--san-c9384a?style=for-the-badge" alt="Live PWA"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.2-f2b866?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.3-f2b866?style=for-the-badge" alt="Changelog"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2b866?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/2.5D%20Rig-WebGL%20PSD-2b121d?style=for-the-badge" alt="WebGL 2.5D PSD">
   <img src="https://img.shields.io/badge/TTS-Beras--TTS%20(BM)%20%7C%20ElevenLabs%20%7C%20OpenAI-2b121d?style=for-the-badge" alt="Multi-TTS">
@@ -30,12 +30,12 @@
 ---
 
 <!-- WHATS_NEW_START -->
-## What's New (`v1.2.2`)
+## What's New (`v1.2.3`)
 
-- **Discord Voice Call Crash Fix (`AbortError`):** Upgraded `@discordjs/voice` to `^0.19.0` with `@snazzah/davey` + `libsodium-wrappers` (Discord DAVE encryption) and crash-safe reconnect handling.
-- **Responsive Discord Call Input:** Sends `audioStreamEnd` when you pause speaking in VC so `gemini-live-1` replies immediately with voice in the call + text transcript.
-- **Slash Commands & Settings Toggle:** Added `/makima join` (with optional `movie` watch-along) and `/makima leave`, plus a **Discord Voice Call Input** checkbox in **⚙️ Makima-san Settings**.
-- **In-App Update Checker:** Added a 1-click **Update** button inside `MakimaSan.exe` to check for the latest GitHub Release.
+- **Command Palette (`Ctrl+K`):** Fuzzy top-layer launcher (`lib/makima-qol.js`) over 35+ actions — calls, rooms, outfits, presets, timers, ambient audio, exports, and live toggles.
+- **Focus Timer, Transcript Drawer & Ambient Audio:** Floating Pomodoro countdown with chime + Gemini cue, searchable `.md`/`.json` transcript export, and 100% offline WebAudio soundscapes (`Rain`, `Division 4 Fan`, `Late Night Cafe`).
+- **Stage & Input QoL:** Quick-prompt chips, chat slash commands (`/pomodoro`, `/outfit`, `/room`, `/preset`, `/ambient`, `/snapshot`), optional Push-to-Talk (`Space`), Auto Time-of-Day room sync, and 1-click **Stage Photo Snapshot** (`S`).
+- **Token-Saver, Persona Presets & Diagnostics:** `TOKEN_SAVER_MODE` trims prompt history across Web & Discord, 5 quick Persona presets (`Classic`, `Movie`, `Study`, `Casual`, `Concise`), password reveal eye toggles, live voice volume slider, `GET /api/health` diagnostics card, new `/makima ping|say|persona|voice|model` + `!ping`/`!say`/`!persona` commands, and `MakimaSan.exe` upgrades (`Auto-Start Web`, **Restart Bot**, **Copy Local URL**, **Clear Log**).
 
 *Looking for older releases? See [`CHANGELOG.md`](CHANGELOG.md).*
 <!-- WHATS_NEW_END -->
@@ -61,8 +61,9 @@ Most AI VTuber stacks force you to run Docker, VTube Studio, and a dedicated NVI
 | Area | What she does |
 | :--- | :--- |
 | **2.5D Live Stage** | Auto-rigs layered PSD art in WebGL (`lib/app.js`, `lib/csm-stage.js`) with hair physics, auto-blink, outfits, Special Division 4 room lighting, touch/head-pat hotspots, and a decluttered 5-button dock + `⋯` More menu. |
-| **Unified Settings Hub** | One **⚙️ Makima-san Settings** panel for your default Gemini API key, Multi-LLM & Beras-TTS studio, VTuber & MCP tools, Discord bot setup, GitHub Gist sync, and enable/disable checkboxes for every feature. |
-| **Gemini Live Brain** | Real-time native audio voice chat, webcam vision, Discord/movie screen share watch-along, function/tool calling, inner thoughts, and bilingual voice (`lib/gemini-companion.js`). |
+| **Unified Settings Hub** | One **⚙️ Makima-san Settings** panel for your default Gemini API key, Multi-LLM & Beras-TTS studio, VTuber & MCP tools, Discord bot setup, local `.env` / `persona.json` editing, health diagnostics, and enable/disable checkboxes for every feature. |
+| **QoL & Productivity Suite** | Zero-dependency Command Palette (`Ctrl+K`), Focus/Pomodoro timer, searchable `.md`/`.json` transcript drawer, offline WebAudio ambient mixer, quick-prompt chips, chat slash commands, Push-to-Talk (`Space`), Auto Time-of-Day room sync, and PNG Stage Snapshot (`S`) (`lib/makima-qol.js`). |
+| **Gemini Live Brain** | Real-time native audio voice chat, webcam vision, Discord/movie screen share watch-along, function/tool calling, inner thoughts, volume slider, Token-Saver mode, and bilingual voice (`lib/gemini-companion.js`). |
 | **Multi-LLM Brain Studio** | 100% client-side OpenRouter, OpenAI, Gemini, Groq, DeepSeek, local Ollama, or custom OpenAI-compatible endpoints with streaming SSE replies and live emotion tags (`<\|EMOTE_*\|>`, `<\|BANG\|>`) (`lib/airi-standalone.js`). |
 | **Voice TTS & Beras-TTS** | Free browser speech, OpenAI / Kokoro-FastAPI TTS, ElevenLabs with real WebAudio `AnalyserNode` waveform lip-sync, Windows offline WAV TTS, plus **[`beras-tts`](beras-tts/README.md)** — an ultra-tiny (~30 KB) Bahasa Melayu neural/DSP TTS. |
 | **Autonomy & Mind Loop** | Periodic autonomous check-ins governed by a per-channel **talkativeness ceiling** (`off` \| `mention-only` \| `quiet` \| `normal` \| `lively`) and an instant **🛑 Emergency Stop** (`lib/miyoria-features.js`, `discord-bot/bot.js`). |
@@ -81,9 +82,10 @@ Open **⚙️ Settings → All Feature Toggles** (or use `/makima toggle` on Dis
 
 | Category | Toggleable Features |
 | :--- | :--- |
-| **AI Brains & Voice** | Gemini Live Voice & Chat · AIRI Standalone Studio & Multi-LLM Voice · Beras-TTS (Bahasa Melayu) · Project AIRI External WS Bridge |
+| **AI Brains & Voice** | Gemini Live Voice & Chat · Makima-san Multi-LLM Studio & Voice · Beras-TTS (Bahasa Melayu) · External WebSocket Bridge |
 | **Vision & Stage** | Webcam Vision · Screen Share Watch-Along · Stage Reactions/Expressions/Moments/Outfits · Touch, Head-Pat & Desk Hotspots |
-| **VTuber, Discord & Broadcast** | VTuber Suite (Local LLM / MCP / Twitch / Group Chat) · Discord & Watch-Along Panel · GitHub Gist Cloud Memory Sync · OBS Broadcast Overlay |
+| **VTuber, Discord & Broadcast** | VTuber Suite (Local LLM / MCP / Twitch / Group Chat) · Discord & Watch-Along Panel · Discord Voice Call Input · VC Echo Guard · GitHub Gist Cloud Memory Sync · Smart Memory Search (RAG) · OBS Broadcast Overlay |
+| **QoL & Productivity Suite** | Command Palette (`Ctrl+K`) · Focus & Pomodoro Timer · Transcript Drawer & Export · Ambient Soundscapes Mixer · Quick-Prompt Chips & Slash Commands · Push-to-Talk (`Space`) · Auto Time-of-Day Room Sync · Stage Photo Snapshot (`S`) · Local Health & Diagnostics Card · Token-Saver Mode · Persona Quick Presets |
 | **Autonomy & Social** | Autonomous Mind Loop (+ interval) · Per-User Profiles & Affinity · Reminders · Discord Slash Commands · Talkativeness Ceiling · **🛑 Emergency Stop** |
 
 ---
@@ -97,11 +99,16 @@ Open **⚙️ Settings → All Feature Toggles** (or use `/makima toggle` on Dis
 | `/me privacy` | Everyone | Opt out of DMs (`opt_out_dm`) or proactive check-ins (`opt_out_proactive`) |
 | `/remind add <in> <text>` | Everyone | Set a reminder (e.g. `15m`, `2h`, `1d`) synced with the Web app |
 | `/remind list` / `clear` | Everyone | View or clear your pending reminders |
+| `/makima join` / `leave` | Server Voice | Join/leave voice channel for Gemini Live voice chat (with optional `movie` watch-along) |
 | `/makima talkativeness <mode>` | Admin / Owner | Set channel ceiling: `off` \| `mention-only` \| `quiet` \| `normal` \| `lively` |
-| `/makima toggle <feature> <on/off>` | Admin / Owner | Live-toggle Mind Loop, Profiles, Reminders, OBS Overlay, or Slash Commands |
+| `/makima toggle <feature> <on/off>` | Admin / Owner | Live-toggle Mind Loop, Profiles, Reminders, OBS Overlay, Slash Commands, or Token-Saver |
+| `/makima persona <preset\|custom\|reset>` | Admin / Owner | Switch persona preset (`classic`, `movie`, `study`, `casual`, `concise`), set custom text, or reset |
+| `/makima voice <name>` / `model <id>` | Admin / Owner | Switch Gemini Live voice or model at runtime and save to `.env` |
+| `/makima say <text>` / `ping` | Admin / Everyone | Make Makima-san send a line or check bot latency & voice status |
 | `/makima stop` / `/makima resume` | Admin / Owner | **Emergency Stop** (leaves voice, silences autonomous actions) / Resume |
-| `/makima status` | Everyone | Show active flags, memory counts, and Gist sync status |
-| `!join` / `!watch <movie>` / `!leave` | Server Voice | Join/leave voice channel for Gemini Live voice chat or movie watch-along |
+| `/makima status` | Everyone | Show active flags, Token-Saver state, memory counts, and Gist sync status |
+| `!join` / `!watch <movie>` / `!leave` / `!resetvc` | Server Voice | Join/leave/reset voice channel for Gemini Live voice chat or movie watch-along |
+| `!ping` / `!say <text>` / `!persona <preset>` | Server / DM | Check bot latency, speak a line, or switch persona preset |
 | `!remember <fact>` / `!memory` / `!sync` | Server / DM | Save a fact, inspect memory stats, or force GitHub Gist sync |
 
 ---
@@ -110,7 +117,7 @@ Open **⚙️ Settings → All Feature Toggles** (or use `/makima toggle` on Dis
 
 Makima-san is hardened for safe local and public use:
 - **Strict CORS & SSRF Protection (`local-bridge/bridge.js`):** Replaces wildcard `*` CORS with an explicit origin allowlist (`localhost`/`127.0.0.1`, `https://ammejak.github.io`, or `MAKIMA_ALLOWED_ORIGIN`); blocks private, loopback, and cloud metadata IPs (`169.254.169.254`, `10.0.0.0/8`, `192.168.0.0/16`, etc.) in `fetch_url`; restricts `/proxy` to allowlisted local & cloud AI/TTS hosts.
-- **Secret-Safe Embedded HTTP Server (`MakimaLauncher.cs`):** Enforces strict root directory prefix checks and blocks serving dotfiles (`.env`, `.git`), backend folders (`discord-bot/`, `local-bridge/`, `desktop-pet/`), memory files (`memory.json`), and scripts/binaries over HTTP (`403 Forbidden` + `X-Content-Type-Options: nosniff`).
+- **Secret-Safe Embedded HTTP Server (`MakimaLauncher.cs` / `obs_server.py` / `start_local.ps1`):** Enforces strict root directory prefix checks and blocks serving dotfiles (`.env`, `.git`), backend folders (`discord-bot/`, `local-bridge/`, `desktop-pet/`), memory/config files (`memory.json`, `persona.json`, `launcher.ini`), and scripts/binaries over HTTP (`403 Forbidden` + `X-Content-Type-Options: nosniff`).
 - **Discord Authorization & Mention Safety (`discord-bot/bot.js`):** Restricts `/makima` admin controls to `Administrator` / `ManageGuild` or `OWNER_USER_ID`, and enforces `allowedMentions: { parse: ['users'] }` so LLM outputs can never ping `@everyone` or `@here`.
 - **Sandboxed Desktop Pet (`desktop-pet/main.js`):** Runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, origin-scoped media permissions, and locked navigation.
 
@@ -122,7 +129,7 @@ Makima-san is hardened for safe local and public use:
 makima-san/
 ├── index.html                 # Main 2.5D Companion & Studio entry point (PWA)
 ├── manifest.json              # PWA manifest
-├── CHANGELOG.md               # Release patch notes (v1.0.0 – v1.2.1+)
+├── CHANGELOG.md               # Release patch notes (v1.0.0 – v1.2.3+)
 ├── assets/                    # README banner & system architecture PNG
 ├── docs/                      # Setup & feature guides (iOS/Laptop, Multi-LLM & Voice)
 ├── .github/workflows/         # Automated Windows EXE & ZIP release packaging
@@ -131,6 +138,7 @@ makima-san/
 │   ├── csm-stage.js           # Special Division 4 stage UI, outfits, reactions & More menu
 │   ├── smart-memory.js        # Client-side Smart Memory RAG & LoRA .jsonl exporter
 │   ├── gemini-companion.js    # Unified Settings Hub, Gemini Live, vision, tools & Gist sync
+│   ├── makima-qol.js          # v1.2.3 QoL Suite (Palette, Timer, Transcript, Ambient, PTT, Snapshot)
 │   ├── airi-standalone.js     # Standalone Multi-LLM brain, Multi-TTS lip-sync & voice loop
 │   ├── airi-bridge.js         # Optional External WebSocket Bridge (:6121)
 │   ├── miyoria-features.js    # OBS Broadcast Overlay, Profiles, Reminders, Mind Loop & Toggles
@@ -141,7 +149,7 @@ makima-san/
 ├── local-bridge/              # Hardened local MCP stdio bridge & allowlisted AI/TTS proxy
 ├── desktop-pet/               # Transparent Electron Desktop Pet
 ├── MakimaLauncher.cs          # Windows Desktop & Online Suite launcher (build_app.bat → MakimaSan.exe)
-└── obs_server.py              # Optional local editor-to-OBS tracking relay
+└── obs_server.py              # Optional local server, .env/persona API & health diagnostics
 ```
 
 ---
@@ -150,7 +158,7 @@ makima-san/
 
 | Guide | What it covers |
 | :--- | :--- |
-| **[`CHANGELOG.md`](CHANGELOG.md)** | Full release patch notes for `v1.0.0`, `v1.1.0`, `v1.2.0`, and `v1.2.1` |
+| **[`CHANGELOG.md`](CHANGELOG.md)** | Full release patch notes for `v1.0.0` through `v1.2.3` |
 | **[`docs/IOS_AND_LAPTOP.md`](docs/IOS_AND_LAPTOP.md)** | Installing & running Makima-san on iPhone/iPad (PWA) and laptops |
 | **[`docs/MULTI_LLM_AND_VOICE.md`](docs/MULTI_LLM_AND_VOICE.md)** | Multi-LLM providers, TTS lip-sync, voice chat, and External WS Bridge |
 | **[`beras-tts/README.md`](beras-tts/README.md)** | Ultra-tiny (~30 KB) Bahasa Melayu TTS lab & free Colab training |

@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build & package (e.g. v1.2.2)'
+        description: 'Release tag to build & package (e.g. v1.2.3)'
         required: true
-        default: 'v1.2.2'
+        default: 'v1.2.3'
       draft:
         description: 'Create/keep release as a Draft for local testing before publishing'
         required: false
@@ -60,7 +60,7 @@ jobs:
           # Full Windows Suite ZIP (excludes .git, dist, node_modules, stale files, and any local secrets)
           $stage = "dist/Makima-san-$tag"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          $excludeTop = @('.git', '.github', 'dist', 'node_modules', 'persona.json', 'memory.json', 'local_memory.json', 'mcp_servers.json', '.env')
+          $excludeTop = @('.git', '.github', 'dist', 'node_modules', 'persona.json', 'memory.json', 'local_memory.json', 'mcp_servers.json', 'launcher.ini', '.env')
           $items = Get-ChildItem -Force | Where-Object {
             $_.Name -notin $excludeTop -and
             $_.Name -notlike '*.pyc' -and
@@ -71,7 +71,7 @@ jobs:
           }
           # Scrub any nested secrets, caches, or node_modules inside staged subdirectories
           Get-ChildItem -Path $stage -Recurse -Force | Where-Object {
-            $_.Name -in @('node_modules', '__pycache__', '.env', 'persona.json', 'memory.json', 'local_memory.json', 'mcp_servers.json') -or
+            $_.Name -in @('node_modules', '__pycache__', '.env', 'persona.json', 'memory.json', 'local_memory.json', 'mcp_servers.json', 'launcher.ini') -or
             $_.Name -like '*.pyc' -or
             $_.Name -like '*.log'
           } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue

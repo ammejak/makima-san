@@ -17,6 +17,7 @@ local_memory.json
 **/local_memory.json
 mcp_servers.json
 **/mcp_servers.json
+launcher.ini
 
 # Private keys & certificates
 *.pem

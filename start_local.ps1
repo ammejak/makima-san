@@ -15,7 +15,7 @@ $EnvKeys = @(
   'DISCORD_TOKEN','GEMINI_API_KEY','GITHUB_TOKEN','GIST_ID','OWNER_USER_ID',
   'GEMINI_LIVE_MODEL','MAKIMA_LANGUAGE','MAKIMA_VOICE','COMMAND_PREFIX',
   'ENABLE_MIND_LOOP','MIND_LOOP_MINUTES','ENABLE_PROFILES',
-  'ENABLE_REMINDERS','ENABLE_SLASH_COMMANDS','TALKATIVENESS_MODE','VC_ECHO_GUARD'
+  'ENABLE_REMINDERS','ENABLE_SLASH_COMMANDS','TALKATIVENESS_MODE','VC_ECHO_GUARD','TOKEN_SAVER_MODE'
 )
 $SecretKeys = @('DISCORD_TOKEN','GEMINI_API_KEY','GITHUB_TOKEN')
 
@@ -221,12 +221,31 @@ try {
         $Res.OutputStream.Write($Buf, 0, $Buf.Length)
         continue
       }
+      if ($UrlPath -eq '/api/health' -and $Req.HttpMethod -eq 'GET') {
+        $EnvPayload = Get-EnvPayload
+        $MemPath = Join-Path $Root "discord-bot\memory.json"
+        $Payload = @{
+          ok = $true
+          server = 'start_local.ps1'
+          version = 'v1.2.3'
+          envExists = (Test-Path -LiteralPath $EnvPath -PathType Leaf)
+          personaExists = (Test-Path -LiteralPath $PersonaPath -PathType Leaf)
+          memoryExists = (Test-Path -LiteralPath $MemPath -PathType Leaf)
+          secretsSet = $EnvPayload.secretsSet
+        } | ConvertTo-Json -Depth 4 -Compress
+        $Res.ContentType = 'application/json; charset=utf-8'
+        $Res.Headers.Add('Cache-Control', 'no-store')
+        $Buf = [System.Text.Encoding]::UTF8.GetBytes($Payload)
+        $Res.ContentLength64 = $Buf.Length
+        $Res.OutputStream.Write($Buf, 0, $Buf.Length)
+        continue
+      }
 
       $RelPath = [System.Uri]::UnescapeDataString($UrlPath.TrimStart('/'))
       if ([string]::IsNullOrWhiteSpace($RelPath)) { $RelPath = 'index.html' }
       $RelPath = $RelPath -replace '/', '\'
       $Leaf = [System.IO.Path]::GetFileName($RelPath).ToLowerInvariant()
-      if ($RelPath.StartsWith('.') -or $RelPath.Contains('\.') -or $Leaf -in @('persona.json','memory.json','local_memory.json','mcp_servers.json')) {
+      if ($RelPath.StartsWith('.') -or $RelPath.Contains('\.') -or $Leaf -in @('persona.json','memory.json','local_memory.json','mcp_servers.json','launcher.ini')) {
         $Res.StatusCode = 403
         $Buf = [System.Text.Encoding]::UTF8.GetBytes("403 Forbidden")
         $Res.OutputStream.Write($Buf, 0, $Buf.Length)

@@ -15,8 +15,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Makima-san Local Desktop Suite")]
 [assembly: AssemblyProduct("Makima-san")]
-[assembly: AssemblyVersion("1.2.2.0")]
-[assembly: AssemblyFileVersion("1.2.2.0")]
+[assembly: AssemblyVersion("1.2.3.0")]
+[assembly: AssemblyFileVersion("1.2.3.0")]
 
 namespace MakimaCompanionApp
 {
@@ -30,12 +30,14 @@ namespace MakimaCompanionApp
         private readonly string _personaExamplePath;
         private readonly string _bridgeScript;
         private readonly string _petDir;
+        private readonly string _iniPath;
         private readonly object _fileLock = new object();
 
         private HttpListener _httpListener;
         private Thread _httpThread;
         private volatile bool _webRunning;
         private readonly int _webPort = 8000;
+        private bool _autoStartWeb = false;
 
         private Process _botProc;
         private Process _bridgeProc;
@@ -46,14 +48,16 @@ namespace MakimaCompanionApp
         private Label _webStatusLbl;
         private Label _bridgeStatusLbl;
         private Button _btnBotToggle;
+        private Button _btnBotRestart;
         private Button _btnWebToggle;
         private Button _btnBridgeToggle;
         private Button _btnPetToggle;
         private TextBox _logBox;
         private NotifyIcon _trayIcon;
+        private ToolStripMenuItem _miAutoStartWeb;
         private bool _forceClose = false;
 
-        private const string CurrentVersion = "v1.2.2";
+        private const string CurrentVersion = "v1.2.3";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
         private const string ReleasesPageUrl = "https://github.com/ammejak/makima-san/releases/latest";
@@ -64,7 +68,8 @@ namespace MakimaCompanionApp
             "DISCORD_TOKEN", "GEMINI_API_KEY", "GITHUB_TOKEN", "GIST_ID", "OWNER_USER_ID",
             "GEMINI_LIVE_MODEL", "MAKIMA_LANGUAGE", "MAKIMA_VOICE", "COMMAND_PREFIX",
             "ENABLE_MIND_LOOP", "MIND_LOOP_MINUTES", "ENABLE_PROFILES",
-            "ENABLE_REMINDERS", "ENABLE_SLASH_COMMANDS", "TALKATIVENESS_MODE", "VC_ECHO_GUARD"
+            "ENABLE_REMINDERS", "ENABLE_SLASH_COMMANDS", "TALKATIVENESS_MODE", "VC_ECHO_GUARD",
+            "TOKEN_SAVER_MODE"
         };
 
         private static readonly HashSet<string> EnvSecretKeys = new HashSet<string>(StringComparer.Ordinal)
@@ -104,6 +109,8 @@ namespace MakimaCompanionApp
             _personaExamplePath = Path.Combine(_baseDir, "persona.example.json");
             _bridgeScript = Path.Combine(_baseDir, "local-bridge", "bridge.js");
             _petDir = Path.Combine(_baseDir, "desktop-pet");
+            _iniPath = Path.Combine(_baseDir, "launcher.ini");
+            LoadLauncherPrefs();
 
             Text = "Makima-san · Local Control Suite (" + CurrentVersion + ")";
             Size = new Size(800, 640);
@@ -123,7 +130,11 @@ namespace MakimaCompanionApp
             Shown += (s, e) =>
             {
                 AppendLog("Makima-san " + CurrentVersion + " ready (" + _baseDir + ").");
-                AppendLog("Tip: Click 'Open Dashboard' and open Settings (gear icon) to manage all .env keys and persona.json in one place.");
+                AppendLog("Tip: Click 'Open Dashboard' and open Settings (gear icon) to manage all .env keys, persona.json, and QoL toggles in one place.");
+                if (_autoStartWeb && !_webRunning)
+                {
+                    StartWebServer();
+                }
                 CheckLocalStackAsync();
             };
         }
@@ -376,6 +387,17 @@ namespace MakimaCompanionApp
             btnStopAll.Click += (s, e) => StopAllServices();
 
             ContextMenuStrip moreMenu = new ContextMenuStrip();
+            _miAutoStartWeb = new ToolStripMenuItem("Auto-Start Web on Launch");
+            _miAutoStartWeb.CheckOnClick = true;
+            _miAutoStartWeb.Checked = _autoStartWeb;
+            _miAutoStartWeb.Click += (s, e) =>
+            {
+                _autoStartWeb = _miAutoStartWeb.Checked;
+                SaveLauncherPrefs();
+                AppendLog("Auto-Start Web on Launch: " + (_autoStartWeb ? "ON" : "OFF"));
+            };
+            moreMenu.Items.Add(_miAutoStartWeb);
+            moreMenu.Items.Add("Copy Local URL", null, (s, e) => CopyLocalUrlToClipboard());
             moreMenu.Items.Add("Open OBS Overlay Preview", null, (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1&overlay=1"); });
             moreMenu.Items.Add("Open Live Site (GitHub Pages)", null, (s, e) => OpenUrl(LiveSiteUrl));
             moreMenu.Items.Add("Edit discord-bot/.env in Notepad", null, (s, e) => OpenEnvFile());
@@ -431,6 +453,8 @@ namespace MakimaCompanionApp
             // Card 2: Discord Voice & Slash Commands Bot
             _btnBotToggle = MakeBtn("Start Bot", crimson, Color.White, 104, true, false);
             _btnBotToggle.Click += (s, e) => ToggleBot();
+            _btnBotRestart = MakeBtn("Restart Bot", subtleBtn, Color.White, 98, false, false);
+            _btnBotRestart.Click += (s, e) => RestartBot();
             Button btnWebSettings = MakeBtn("Configure in Web", subtleBtn, gold, 122, false, false);
             btnWebSettings.Click += (s, e) => { if (!_webRunning) StartWebServer(); OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"); };
             Panel botCard = MakeCard(
@@ -439,7 +463,7 @@ namespace MakimaCompanionApp
                 "● Offline · Reads local discord-bot/.env & persona.json",
                 cardBg,
                 muted,
-                new Button[] { _btnBotToggle, btnWebSettings }
+                new Button[] { _btnBotToggle, _btnBotRestart, btnWebSettings }
             );
 
             // Card 3: Offline MCP / TTS Bridge & Desktop Pet
@@ -464,7 +488,24 @@ namespace MakimaCompanionApp
 
             // Log area
             Panel logWrap = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 4, 18, 14) };
-            Label logLbl = new Label { Text = "LIVE ACTIVITY LOG", Dock = DockStyle.Top, Height = 20, Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = gold };
+            Panel logHead = new Panel { Dock = DockStyle.Top, Height = 24 };
+            Label logLbl = new Label { Text = "LIVE ACTIVITY LOG", Dock = DockStyle.Left, AutoSize = true, Padding = new Padding(0, 4, 0, 0), Font = new Font("Segoe UI Semibold", 8.5f), ForeColor = gold };
+            Button btnClearLog = new Button
+            {
+                Text = "Clear Log",
+                Dock = DockStyle.Right,
+                Width = 72,
+                Height = 20,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = footerBtn,
+                ForeColor = muted,
+                Font = new Font("Segoe UI", 8f),
+                Cursor = Cursors.Hand
+            };
+            btnClearLog.FlatAppearance.BorderColor = Color.FromArgb(68, 42, 54);
+            btnClearLog.Click += (s, e) => { if (_logBox != null) _logBox.Clear(); };
+            logHead.Controls.Add(logLbl);
+            logHead.Controls.Add(btnClearLog);
             _logBox = new TextBox
             {
                 Dock = DockStyle.Fill,
@@ -477,7 +518,7 @@ namespace MakimaCompanionApp
                 Font = new Font("Consolas", 9f)
             };
             logWrap.Controls.Add(_logBox);
-            logWrap.Controls.Add(logLbl);
+            logWrap.Controls.Add(logHead);
 
             Controls.Add(logWrap);
             Controls.Add(controls);
@@ -598,7 +639,8 @@ namespace MakimaCompanionApp
             if (file.Equals("persona.json", StringComparison.OrdinalIgnoreCase) ||
                 file.Equals("memory.json", StringComparison.OrdinalIgnoreCase) ||
                 file.Equals("local_memory.json", StringComparison.OrdinalIgnoreCase) ||
-                file.Equals("mcp_servers.json", StringComparison.OrdinalIgnoreCase))
+                file.Equals("mcp_servers.json", StringComparison.OrdinalIgnoreCase) ||
+                file.Equals("launcher.ini", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -973,11 +1015,22 @@ namespace MakimaCompanionApp
                 string rawPath = req.Url.AbsolutePath;
                 if (rawPath.Equals("/api/env", StringComparison.Ordinal) ||
                     rawPath.Equals("/api/persona", StringComparison.Ordinal) ||
-                    rawPath.Equals("/api/live-key", StringComparison.Ordinal))
+                    rawPath.Equals("/api/live-key", StringComparison.Ordinal) ||
+                    rawPath.Equals("/api/health", StringComparison.Ordinal))
                 {
                     if (!IsSameLocalOrigin(req))
                     {
                         res.StatusCode = 403;
+                        return;
+                    }
+                    if (rawPath.Equals("/api/health", StringComparison.Ordinal))
+                    {
+                        if (req.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase))
+                        {
+                            WriteJsonResponse(res, 200, BuildHealthPayloadJson());
+                            return;
+                        }
+                        res.StatusCode = 405;
                         return;
                     }
                     if (rawPath.Equals("/api/live-key", StringComparison.Ordinal))
@@ -1148,6 +1201,86 @@ namespace MakimaCompanionApp
             string pf = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs", "node.exe");
             if (File.Exists(pf)) return pf;
             return "node.exe";
+        }
+
+        private void LoadLauncherPrefs()
+        {
+            try
+            {
+                if (!File.Exists(_iniPath)) return;
+                string[] lines = File.ReadAllLines(_iniPath, Encoding.UTF8);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i].Trim();
+                    if (line.StartsWith("auto_start_web=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string val = line.Substring("auto_start_web=".Length).Trim();
+                        _autoStartWeb = val.Equals("1", StringComparison.Ordinal) || val.Equals("true", StringComparison.OrdinalIgnoreCase);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void SaveLauncherPrefs()
+        {
+            try
+            {
+                lock (_fileLock)
+                {
+                    File.WriteAllText(_iniPath, "auto_start_web=" + (_autoStartWeb ? "1" : "0") + Environment.NewLine, Encoding.UTF8);
+                }
+            }
+            catch (Exception ex) { AppendLog("Could not save launcher.ini: " + ex.Message); }
+        }
+
+        private void CopyLocalUrlToClipboard()
+        {
+            string url = "http://127.0.0.1:" + _webPort + "/?companion=1";
+            try
+            {
+                Clipboard.SetText(url);
+                AppendLog("Copied Local URL: " + url);
+            }
+            catch (Exception ex) { AppendLog("Could not copy URL: " + ex.Message); }
+        }
+
+        private string BuildHealthPayloadJson()
+        {
+            bool envExists;
+            bool personaExists;
+            bool memoryExists;
+            bool gemSet = false;
+            bool discSet = false;
+            bool ghSet = false;
+            lock (_fileLock)
+            {
+                envExists = File.Exists(_envPath);
+                personaExists = File.Exists(_personaPath);
+                memoryExists = File.Exists(Path.Combine(_botDir, "memory.json"));
+                Dictionary<string, string> cur = envExists ? ParseEnvFile(_envPath) : new Dictionary<string, string>(StringComparer.Ordinal);
+                string v;
+                if (cur.TryGetValue("GEMINI_API_KEY", out v) && !IsPlaceholderSecret(v) && !string.IsNullOrWhiteSpace(v)) gemSet = true;
+                if (cur.TryGetValue("DISCORD_TOKEN", out v) && !IsPlaceholderSecret(v) && !string.IsNullOrWhiteSpace(v)) discSet = true;
+                if (cur.TryGetValue("GITHUB_TOKEN", out v) && !IsPlaceholderSecret(v) && !string.IsNullOrWhiteSpace(v)) ghSet = true;
+            }
+            return "{\"ok\":true,\"server\":\"MakimaSan.exe\",\"version\":\"" + JsonEscape(CurrentVersion) +
+                   "\",\"envExists\":" + (envExists ? "true" : "false") +
+                   ",\"personaExists\":" + (personaExists ? "true" : "false") +
+                   ",\"memoryExists\":" + (memoryExists ? "true" : "false") +
+                   ",\"secretsSet\":{\"GEMINI_API_KEY\":" + (gemSet ? "true" : "false") +
+                   ",\"DISCORD_TOKEN\":" + (discSet ? "true" : "false") +
+                   ",\"GITHUB_TOKEN\":" + (ghSet ? "true" : "false") + "}}";
+        }
+
+        private void RestartBot()
+        {
+            if (_botProc != null && !_botProc.HasExited)
+            {
+                StopProcess(ref _botProc, "Discord Bot");
+                UpdateBotUi(false);
+            }
+            ToggleBot();
         }
 
         private void ToggleBot()

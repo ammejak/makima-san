@@ -146,6 +146,24 @@ function loadPersonaPrompt() {
   return DEFAULT_PERSONA_PROMPT;
 }
 
+const PERSONA_PRESETS = {
+  classic: DEFAULT_PERSONA_PROMPT,
+  movie: 'You are Makima-san from Chainsaw Man watching a film together with the user. React briefly and naturally to scenes, foreshadowing, and cinematography in 1-2 calm, perceptive sentences.',
+  study: 'You are Makima-san from Chainsaw Man acting as a composed, encouraging study and focus coach. Give crisp, practical check-ins and gentle accountability in 1-2 concise sentences.',
+  casual: 'You are Makima-san from Chainsaw Man off-duty after Division 4 hours. Speak warmly, softly, and playfully in 1-2 relaxed conversational sentences.',
+  concise: 'You are Makima-san from Chainsaw Man. Respond in at most 1 short, crisp, enigmatic sentence.'
+};
+
+function savePersonaFile(text) {
+  const clean = String(text || '').trim();
+  if (!clean) {
+    if (fs.existsSync(PERSONA_FILE)) fs.unlinkSync(PERSONA_FILE);
+    return DEFAULT_PERSONA_PROMPT;
+  }
+  fs.writeFileSync(PERSONA_FILE, JSON.stringify({ persona: clean }, null, 2) + '\n', 'utf8');
+  return clean;
+}
+
 function getRuntimeConfig() {
   reloadEnvFromDisk();
   return {
@@ -155,7 +173,9 @@ function getRuntimeConfig() {
     makimaLanguage: (process.env.MAKIMA_LANGUAGE || 'English').trim() || 'English',
     makimaVoice: normalizeVoiceName(process.env.MAKIMA_VOICE || 'Fola'),
     prefix: (process.env.COMMAND_PREFIX || '!').trim() || '!',
-    vcEchoGuard: process.env.VC_ECHO_GUARD !== '0'
+    ownerUserId: (process.env.OWNER_USER_ID || '').trim(),
+    vcEchoGuard: process.env.VC_ECHO_GUARD !== '0',
+    tokenSaver: process.env.TOKEN_SAVER_MODE === '1'
   };
 }
 
@@ -163,7 +183,6 @@ reloadEnvFromDisk();
 const DISCORD_TOKEN = (process.env.DISCORD_TOKEN || '').trim();
 const GEMINI_API_KEY = (process.env.GEMINI_API_KEY || '').trim();
 const GEMINI_TEXT_MODEL = (process.env.GEMINI_TEXT_MODEL || 'gemini-3.5-flash-lite').replace(/^models\//, '');
-const PREFIX = process.env.COMMAND_PREFIX || '!';
 
 // Optional Private GitHub Gist sync (not required when using local Web Settings)
 const GITHUB_TOKEN = (process.env.GITHUB_TOKEN || '').trim();
@@ -186,6 +205,7 @@ function getEnvMiyoriaDefaults() {
     enableSlashCommands: process.env.ENABLE_SLASH_COMMANDS !== '0',
     enableDiscordVoiceCall: true,
     vcEchoGuard: process.env.VC_ECHO_GUARD !== '0',
+    tokenSaver: process.env.TOKEN_SAVER_MODE === '1',
     talkativenessMode: process.env.TALKATIVENESS_MODE || 'quiet',
     emergencyStop: false
   };
@@ -228,6 +248,9 @@ function getEnvBackedOverrides() {
   }
   if (process.env.VC_ECHO_GUARD !== undefined && process.env.VC_ECHO_GUARD !== '') {
     over.vcEchoGuard = process.env.VC_ECHO_GUARD !== '0';
+  }
+  if (process.env.TOKEN_SAVER_MODE !== undefined && process.env.TOKEN_SAVER_MODE !== '') {
+    over.tokenSaver = process.env.TOKEN_SAVER_MODE === '1';
   }
   return over;
 }
@@ -540,9 +563,12 @@ function scheduleGistPush() {
 function buildSystemPrompt(movieTitle, activeUserId = null) {
   const rt = getRuntimeConfig();
   const store = loadStore();
-  const isOtherUser = !!(OWNER_USER_ID && activeUserId && activeUserId !== OWNER_USER_ID);
+  const isOtherUser = !!(rt.ownerUserId && activeUserId && activeUserId !== rt.ownerUserId);
   const personaText = loadPersonaPrompt();
   const langLock = buildLanguageLock(rt.makimaLanguage);
+  const maxTurns = rt.tokenSaver ? 8 : INJECT_RECENT_TURNS;
+  const maxFacts = rt.tokenSaver ? 8 : MAX_FACTS;
+  const clip = (txt) => (rt.tokenSaver && txt.length > 180 ? txt.slice(0, 177) + '…' : txt);
   const parts = [
     personaText,
     movieTitle
@@ -552,20 +578,21 @@ function buildSystemPrompt(movieTitle, activeUserId = null) {
   if (store.miyoriaSettings.enableProfiles && activeUserId && store.profiles[activeUserId]) {
     const p = store.profiles[activeUserId];
     const display = p.nickname || p.name || 'Friend';
+    const pFacts = Array.isArray(p.facts) ? p.facts.slice(-maxFacts) : [];
     parts.push(
       `Current speaker profile: ${display} (affinity ${p.affinity ?? 50}/100, messages: ${p.msgCount || 0})` +
-      (Array.isArray(p.facts) && p.facts.length ? `\nPersonal facts about ${display}:\n${p.facts.map(f => '- ' + f).join('\n')}` : '')
+      (pFacts.length ? `\nPersonal facts about ${display}:\n${pFacts.map(f => '- ' + clip(String(f))).join('\n')}` : '')
     );
   }
   if (isOtherUser) {
     // Privacy isolation: never leak the owner's private pinnedNotes, facts, or web memory to other users
     const userRecent = Array.isArray(store.profiles[activeUserId]?.recent)
-      ? store.profiles[activeUserId].recent.slice(-INJECT_RECENT_TURNS)
+      ? store.profiles[activeUserId].recent.slice(-maxTurns)
       : [];
     if (userRecent.length) {
       parts.push(
         'Recent conversation with this user:\n' +
-        userRecent.map(m => `${m.role === 'user' ? 'User' : 'Makima-san'}: ${m.text}`).join('\n')
+        userRecent.map(m => `${m.role === 'user' ? 'User' : 'Makima-san'}: ${clip(String(m.text || ''))}`).join('\n')
       );
     }
     if (langLock) parts.push(langLock);
@@ -575,13 +602,13 @@ function buildSystemPrompt(movieTitle, activeUserId = null) {
     parts.push(`Pinned facts & rules from the user:\n${store.pinnedNotes.trim()}`);
   }
   if (store.facts.length) {
-    parts.push(`Remembered long-term facts about the user:\n${store.facts.map(f => '- ' + f.text).join('\n')}`);
+    parts.push(`Remembered long-term facts about the user:\n${store.facts.slice(-maxFacts).map(f => '- ' + clip(String(f.text || ''))).join('\n')}`);
   }
-  const recent = store.memory.slice(-INJECT_RECENT_TURNS);
+  const recent = store.memory.slice(-maxTurns);
   if (recent.length) {
     parts.push(
       'Recent conversation memory (shared with the Makima-san web companion):\n' +
-      recent.map(m => `${m.role === 'user' ? 'User' : 'Makima-san'}: ${m.text}`).join('\n')
+      recent.map(m => `${m.role === 'user' ? 'User' : 'Makima-san'}: ${clip(String(m.text || ''))}`).join('\n')
     );
   }
   if (langLock) parts.push(langLock);
@@ -1093,7 +1120,8 @@ async function replyViaGeminiText(promptText, imgAttachment, activeUserId = null
   if (!data) throw new Error(`Gemini HTTP ${lastStatus}`);
   const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
   if (reply) {
-    const isOtherUser = !!(OWNER_USER_ID && activeUserId && activeUserId !== OWNER_USER_ID);
+    const rt = getRuntimeConfig();
+    const isOtherUser = !!(rt.ownerUserId && activeUserId && activeUserId !== rt.ownerUserId);
     if (isOtherUser) {
       const store = loadStore();
       const p = store.profiles[activeUserId] || { name: 'Friend', nickname: '', affinity: 50, facts: [], recent: [], msgCount: 0 };
@@ -1126,10 +1154,10 @@ const client = new Client({
   allowedMentions: { parse: ['users'], repliedUser: true }
 });
 
-const OWNER_USER_ID = (process.env.OWNER_USER_ID || '').trim();
 function canManageMiyo(interaction) {
   if (!interaction.guild) return true;
-  if (OWNER_USER_ID && interaction.user.id === OWNER_USER_ID) return true;
+  const rt = getRuntimeConfig();
+  if (rt.ownerUserId && interaction.user.id === rt.ownerUserId) return true;
   const perms = interaction.memberPermissions;
   return !!(perms && (perms.has('Administrator') || perms.has('ManageGuild')));
 }
@@ -1167,7 +1195,7 @@ function buildSlashCommands() {
       .addSubcommand(s => s.setName('clear').setDescription('Clear all your pending reminders')),
     new SlashCommandBuilder()
       .setName('makima')
-      .setDescription('Control Makima-san autonomy, feature toggles, and emergency stop')
+      .setDescription('Control Makima-san autonomy, feature toggles, voice, persona, and diagnostics')
       .addSubcommand(s =>
         s.setName('talkativeness')
           .setDescription('Set talkativeness ceiling for this channel')
@@ -1199,6 +1227,7 @@ function buildSlashCommands() {
                 { name: 'Talkativeness Mode (TALKATIVENESS_MODE)', value: 'talkativenessMode' },
                 { name: 'Language Lock (MAKIMA_LANGUAGE)', value: 'makimaLanguage' },
                 { name: 'VC Echo Guard / Half-Duplex (VC_ECHO_GUARD)', value: 'vcEchoGuard' },
+                { name: 'Token-Saver Mode (TOKEN_SAVER_MODE)', value: 'tokenSaver' },
                 { name: 'OBS Broadcast Overlay', value: 'enableObsOverlay' },
                 { name: 'Discord Voice Call Input', value: 'enableDiscordVoiceCall' },
                 { name: 'Discord Slash Commands (ENABLE_SLASH_COMMANDS)', value: 'enableSlashCommands' }
@@ -1214,6 +1243,64 @@ function buildSlashCommands() {
       )
       .addSubcommand(s => s.setName('leave').setDescription('Leave the current Discord voice call and sync memory'))
       .addSubcommand(s => s.setName('resetvc').setDescription('Close and recreate the Gemini Live WebSocket in the active voice call'))
+      .addSubcommand(s => s.setName('ping').setDescription('Show bot latency, uptime, and active Gemini Live config'))
+      .addSubcommand(s =>
+        s.setName('say')
+          .setDescription('Make Makima-san speak a prompt aloud in the active voice channel')
+          .addStringOption(o => o.setName('text').setDescription('Text prompt for Makima-san to respond to aloud').setRequired(true).setMaxLength(400))
+      )
+      .addSubcommand(s =>
+        s.setName('persona')
+          .setDescription('Switch Makima-san persona preset or custom text in local persona.json')
+          .addStringOption(o =>
+            o.setName('preset')
+              .setDescription('Preset persona to activate')
+              .addChoices(
+                { name: 'Classic (Division 4)', value: 'classic' },
+                { name: 'Movie Night', value: 'movie' },
+                { name: 'Study Coach', value: 'study' },
+                { name: 'After-Hours (Casual)', value: 'casual' },
+                { name: 'Ultra-Concise (Token-Saver)', value: 'concise' },
+                { name: 'Reset to Default', value: 'reset' }
+              )
+          )
+          .addStringOption(o => o.setName('custom').setDescription('Optional custom persona system prompt').setMaxLength(1500))
+      )
+      .addSubcommand(s =>
+        s.setName('voice')
+          .setDescription('Change MAKIMA_VOICE in local discord-bot/.env and reload VC')
+          .addStringOption(o =>
+            o.setName('name')
+              .setDescription('Preset Gemini Live voice name')
+              .setRequired(true)
+              .addChoices(
+                { name: 'Fola (Default)', value: 'Fola' },
+                { name: 'Kore', value: 'Kore' },
+                { name: 'Aoede', value: 'Aoede' },
+                { name: 'Despina', value: 'Despina' },
+                { name: 'Erinome', value: 'Erinome' },
+                { name: 'Gacrux', value: 'Gacrux' },
+                { name: 'Zephyr', value: 'Zephyr' },
+                { name: 'Puck', value: 'Puck' },
+                { name: 'Charon', value: 'Charon' },
+                { name: 'Fenrir', value: 'Fenrir' }
+              )
+          )
+      )
+      .addSubcommand(s =>
+        s.setName('model')
+          .setDescription('Change GEMINI_LIVE_MODEL in local discord-bot/.env and reload VC')
+          .addStringOption(o =>
+            o.setName('name')
+              .setDescription('Gemini Live model ID')
+              .setRequired(true)
+              .addChoices(
+                { name: 'Gemini Live 1 (Recommended)', value: 'models/gemini-live-1' },
+                { name: 'Gemini 3.8 Live', value: 'models/gemini-3.8-live' },
+                { name: 'Gemini 4 Live', value: 'models/gemini-4-live' }
+              )
+          )
+      )
       .addSubcommand(s => s.setName('stop').setDescription('Emergency stop: silence Makima-san & leave voice immediately'))
       .addSubcommand(s => s.setName('resume').setDescription('Resume normal operation after an emergency stop'))
       .addSubcommand(s => s.setName('status').setDescription('Show feature flags, memory stats, and sync status'))
@@ -1435,8 +1522,65 @@ client.on('interactionCreate', async (interaction) => {
       const cfg = getRuntimeConfig();
       return interaction.reply(`🔄 Recreated Gemini Live WebSocket (**${cfg.geminiLiveModel}**, voice **${cfg.makimaVoice}**, language **${cfg.makimaLanguage}**).`);
     }
+    if (sub === 'ping') {
+      const rt = getRuntimeConfig();
+      const upSec = Math.floor(process.uptime());
+      const upTxt = `${Math.floor(upSec / 3600)}h ${Math.floor((upSec % 3600) / 60)}m ${upSec % 60}s`;
+      const active = interaction.guild ? sessions.get(interaction.guild.id) : null;
+      return interaction.reply({
+        content:
+          `🏓 **Pong!** WS: **${Math.round(client.ws.ping)}ms** · Uptime: **${upTxt}**\n` +
+          `Model: **${active?.activeModel || rt.geminiLiveModel}** · Voice: **${rt.makimaVoice}** · Lang: **${rt.makimaLanguage}** · Echo Guard: **${rt.vcEchoGuard ? 'ON' : 'OFF'}** · Token-Saver: **${rt.tokenSaver ? 'ON' : 'OFF'}**\n` +
+          `Active VC: **${active && active.setupReady ? 'Connected' : 'None'}**`,
+        ephemeral: true
+      });
+    }
+    if (sub === 'say') {
+      if (!interaction.guild) return interaction.reply({ content: 'Use `/makima say` inside a server while connected to VC.', ephemeral: true });
+      const session = sessions.get(interaction.guild.id);
+      if (!session || !session.setupReady || !session.ws || session.ws.readyState !== WebSocket.OPEN) {
+        return interaction.reply({ content: 'Not in an active voice session. Use `/makima join` first.', ephemeral: true });
+      }
+      const promptText = interaction.options.getString('text', true).trim();
+      appendMemory('user', promptText);
+      session.ws.send(JSON.stringify({ realtimeInput: { text: promptText } }));
+      return interaction.reply({ content: `🎙 Sent to voice call: _"${promptText}"_`, ephemeral: true });
+    }
     if (sub !== 'status' && !canManageMiyo(interaction)) {
       return interaction.reply({ content: 'Only server admins (Manage Server) or the configured bot owner can change Makima-san controls.', ephemeral: true });
+    }
+    if (sub === 'persona') {
+      const preset = (interaction.options.getString('preset') || '').trim().toLowerCase();
+      const custom = (interaction.options.getString('custom') || '').trim();
+      let label = '';
+      if (custom) {
+        savePersonaFile(custom);
+        label = 'custom';
+      } else if (preset === 'reset') {
+        savePersonaFile('');
+        label = 'default (reset)';
+      } else if (preset && PERSONA_PRESETS[preset]) {
+        savePersonaFile(PERSONA_PRESETS[preset]);
+        label = preset;
+      } else {
+        return interaction.reply({ content: 'Pick a `preset` (`classic`, `movie`, `study`, `casual`, `concise`, `reset`) or pass `custom` text.', ephemeral: true });
+      }
+      if (interaction.guild && sessions.has(interaction.guild.id)) {
+        resetVoiceSession(interaction.guild.id, interaction.channel);
+      }
+      return interaction.reply(`🎭 Saved persona **${label}** to local \`persona.json\`${interaction.guild && sessions.has(interaction.guild.id) ? ' and reloaded active VC' : ''}.`);
+    }
+    if (sub === 'voice') {
+      const vName = normalizeVoiceName(interaction.options.getString('name', true));
+      updateLocalEnvKey('MAKIMA_VOICE', vName);
+      const reloaded = !!(interaction.guild && sessions.has(interaction.guild.id) && resetVoiceSession(interaction.guild.id, interaction.channel));
+      return interaction.reply(`🗣️ Set **MAKIMA_VOICE=${vName}** in local \`discord-bot/.env\`${reloaded ? ' (reloaded active VC)' : ''}.`);
+    }
+    if (sub === 'model') {
+      const mName = normalizeLiveModel(interaction.options.getString('name', true));
+      updateLocalEnvKey('GEMINI_LIVE_MODEL', mName);
+      const reloaded = !!(interaction.guild && sessions.has(interaction.guild.id) && resetVoiceSession(interaction.guild.id, interaction.channel));
+      return interaction.reply(`🧠 Set **GEMINI_LIVE_MODEL=${mName}** in local \`discord-bot/.env\`${reloaded ? ' (reloaded active VC)' : ''}.`);
     }
     if (sub === 'talkativeness') {
       const mode = interaction.options.getString('mode', true);
@@ -1458,7 +1602,8 @@ client.on('interactionCreate', async (interaction) => {
         enableProfiles: 'ENABLE_PROFILES',
         enableReminders: 'ENABLE_REMINDERS',
         enableSlashCommands: 'ENABLE_SLASH_COMMANDS',
-        vcEchoGuard: 'VC_ECHO_GUARD'
+        vcEchoGuard: 'VC_ECHO_GUARD',
+        tokenSaver: 'TOKEN_SAVER_MODE'
       };
 
       if (feat === 'mindLoopMinutes') {
@@ -1531,7 +1676,7 @@ client.on('interactionCreate', async (interaction) => {
       return interaction.reply({
         content:
           `**Makima-san Status**\n` +
-          `Model: **${rt.geminiLiveModel}** · Voice: **${rt.makimaVoice}** · Language: **${rt.makimaLanguage}** · Echo Guard: **${rt.vcEchoGuard ? 'ON' : 'OFF'}**\n` +
+          `Model: **${rt.geminiLiveModel}** · Voice: **${rt.makimaVoice}** · Language: **${rt.makimaLanguage}** · Echo Guard: **${rt.vcEchoGuard ? 'ON' : 'OFF'}** · Token-Saver: **${rt.tokenSaver ? 'ON' : 'OFF'}**\n` +
           `Emergency Stop: **${s.emergencyStop ? 'ACTIVE 🛑' : 'OFF'}** · Channel mode: **${chMode}**\n` +
           `Mind Loop: **${s.enableMindLoop ? 'ON' : 'OFF'}** (${s.mindLoopMinutes}m) · Profiles: **${s.enableProfiles ? 'ON' : 'OFF'}** · Reminders: **${s.enableReminders ? 'ON' : 'OFF'}** · Slash Cmds: **${s.enableSlashCommands ? 'ON' : 'OFF'}**\n` +
           `Memory: **${store.memory.length}** msgs · **${store.facts.length}** facts · **${Object.keys(store.profiles).length}** profiles · **${store.reminders.filter(r => !r.done).length}** pending reminders · Local \`.env\` Sync: **ON**`,
@@ -1543,13 +1688,15 @@ client.on('interactionCreate', async (interaction) => {
 
 client.on('messageCreate', async (message) => {
   if (message.author.bot) return;
+  const rt = getRuntimeConfig();
+  const activePrefix = rt.prefix;
   const content = message.content.trim();
   const isDM = !message.guild;
   const mentioned = !isDM && message.mentions.has(client.user);
 
   const store = loadStore();
   if (store.miyoriaSettings.emergencyStop) {
-    if (content.toLowerCase() === `${PREFIX}resume`) {
+    if (content.toLowerCase() === `${activePrefix}resume`) {
       store.miyoriaSettings.emergencyStop = false;
       store.miyoriaSettings.updatedAt = new Date().toISOString();
       saveStore(store);
@@ -1569,7 +1716,7 @@ client.on('messageCreate', async (message) => {
   );
 
   // Direct Message chat with Makima-san (no prefix needed!)
-  if (isDM && !content.startsWith(PREFIX)) {
+  if (isDM && !content.startsWith(activePrefix)) {
     if (store.profiles[message.author.id]?.optOutDM) return;
     if (store.channelModes[message.channel.id] === 'off') return;
     if (!content && !imgAttachment) return;
@@ -1582,15 +1729,48 @@ client.on('messageCreate', async (message) => {
     }
   }
 
-  if (!content.startsWith(PREFIX) && !mentioned) return;
+  if (!content.startsWith(activePrefix) && !mentioned) return;
 
-  const withoutPrefix = content.startsWith(PREFIX)
-    ? content.slice(PREFIX.length).trim()
+  const withoutPrefix = content.startsWith(activePrefix)
+    ? content.slice(activePrefix.length).trim()
     : content.replace(`<@${client.user.id}>`, '').replace(`<@!${client.user.id}>`, '').trim();
 
   const [cmdRaw, ...rest] = withoutPrefix.split(/\s+/);
   const cmd = (cmdRaw || '').toLowerCase();
   const arg = rest.join(' ');
+
+  if (cmd === 'ping') {
+    const upSec = Math.floor(process.uptime());
+    const upTxt = `${Math.floor(upSec / 3600)}h ${Math.floor((upSec % 3600) / 60)}m ${upSec % 60}s`;
+    const active = !isDM ? sessions.get(message.guild.id) : null;
+    return message.reply(
+      `🏓 **Pong!** WS: **${Math.round(client.ws.ping)}ms** · Uptime: **${upTxt}** · Model: **${active?.activeModel || rt.geminiLiveModel}** · Voice: **${rt.makimaVoice}** · Token-Saver: **${rt.tokenSaver ? 'ON' : 'OFF'}**`
+    );
+  }
+
+  if (cmd === 'say') {
+    if (isDM) return message.reply(`Use \`${activePrefix}say <text>\` inside a server while connected to VC.`);
+    if (!arg) return message.reply(`Usage: \`${activePrefix}say <text>\``);
+    const session = sessions.get(message.guild.id);
+    if (!session || !session.setupReady || !session.ws || session.ws.readyState !== WebSocket.OPEN) {
+      return message.reply(`Not in an active voice session. Run \`${activePrefix}join\` first.`);
+    }
+    appendMemory('user', arg);
+    session.ws.send(JSON.stringify({ realtimeInput: { text: arg } }));
+    return message.reply(`🎙 Sent to voice call: _"${arg}"_`);
+  }
+
+  if (cmd === 'persona') {
+    const key = arg.trim().toLowerCase();
+    if (!key) return message.reply(`Usage: \`${activePrefix}persona <classic|movie|study|casual|concise|reset>\``);
+    if (key === 'reset') savePersonaFile('');
+    else if (PERSONA_PRESETS[key]) savePersonaFile(PERSONA_PRESETS[key]);
+    else savePersonaFile(arg.trim());
+    if (!isDM && sessions.has(message.guild.id)) {
+      resetVoiceSession(message.guild.id, message.channel);
+    }
+    return message.reply(`🎭 Updated \`persona.json\` to **${PERSONA_PRESETS[key] || key === 'reset' ? key : 'custom'}**.`);
+  }
 
   if (cmd === 'join' || cmd === 'watch') {
     if (isDM) return message.reply('Use `!join` or `!watch <movie>` inside a server channel while connected to a voice channel.');

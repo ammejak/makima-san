@@ -2298,3 +2298,325 @@ body.makima-touch-disabled #csmHotspots {
   pointer-events: none !important;
   display: none !important;
 }
+
+/* ---------- v1.2.3 QoL Suite & Unified Settings Enhancements ---------- */
+.gc-pw-wrap {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.gc-pw-wrap input {
+  flex: 1;
+  min-width: 0;
+}
+.gc-pw-toggle {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 228, 190, 0.16);
+  background: rgba(255, 240, 222, 0.06);
+  color: var(--csm-cream);
+  cursor: pointer;
+  font-size: 13px;
+}
+.gc-pw-toggle:hover {
+  background: rgba(255, 207, 146, 0.16);
+}
+.gc-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.gc-preset-chip,
+.gc-mini-btn {
+  padding: 4px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 228, 190, 0.18);
+  background: rgba(255, 240, 222, 0.05);
+  color: var(--csm-cream);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gc-preset-chip:hover,
+.gc-mini-btn:hover {
+  background: rgba(224, 90, 109, 0.25);
+  border-color: rgba(255, 207, 146, 0.45);
+}
+.gc-health-body {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--csm-muted);
+  line-height: 1.5;
+}
+.gc-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+.gc-health-item {
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(255, 240, 222, 0.05);
+  border: 1px solid rgba(255, 228, 190, 0.12);
+  color: var(--csm-cream);
+}
+.gc-health-item.ok { border-color: rgba(110, 231, 183, 0.45); color: #a7f3d0; }
+.gc-health-item.warn { border-color: rgba(251, 191, 36, 0.45); color: #fde68a; }
+
+/* Native Top-Layer Dialogs (Modern Web Guidance scroll-lock) */
+dialog.mq-dialog {
+  width: min(560px, 94vw);
+  max-height: 82vh;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 207, 146, 0.28);
+  background: rgba(22, 11, 18, 0.96);
+  color: var(--csm-cream);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  font-family: var(--csm-sans);
+  overflow: hidden;
+}
+dialog.mq-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.mq-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(8, 4, 8, 0.72);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.mq-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid rgba(255, 228, 190, 0.12);
+}
+.mq-head h3 {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--csm-gold);
+}
+.mq-close {
+  background: rgba(255, 240, 222, 0.06);
+  border: 1px solid rgba(255, 228, 190, 0.18);
+  color: var(--csm-cream);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.mq-close:hover { background: rgba(224, 90, 109, 0.25); }
+.mq-body {
+  padding: 12px 16px 16px;
+  overflow-y: auto;
+  max-height: calc(82vh - 58px);
+}
+.mq-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 207, 146, 0.26);
+  background: rgba(12, 6, 10, 0.9);
+  color: var(--csm-cream);
+  font-size: 13.5px;
+  margin-bottom: 10px;
+}
+.mq-search:focus {
+  outline: 2px solid rgba(242, 184, 102, 0.55);
+  outline-offset: 1px;
+}
+.mq-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 52vh;
+  overflow-y: auto;
+}
+.mq-cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--csm-cream);
+  font-size: 12.8px;
+  text-align: left;
+  cursor: pointer;
+}
+.mq-cmd-item:hover,
+.mq-cmd-item.selected {
+  background: rgba(224, 90, 109, 0.24);
+  border-color: rgba(255, 207, 146, 0.35);
+}
+.mq-cmd-item small {
+  color: var(--csm-muted);
+  font-size: 10.5px;
+}
+
+/* Floating Focus Timer Pill */
+#mqFocusPill {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 950;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 11px;
+  border-radius: 99px;
+  background: rgba(22, 11, 18, 0.88);
+  border: 1px solid rgba(255, 207, 146, 0.34);
+  backdrop-filter: blur(10px);
+  color: var(--csm-cream);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+}
+#mqFocusPill.open { display: flex; }
+#mqFocusPill button {
+  background: rgba(255, 240, 222, 0.08);
+  border: 1px solid rgba(255, 228, 190, 0.18);
+  color: var(--csm-cream);
+  border-radius: 99px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+#mqFocusPill button:hover { background: rgba(224, 90, 109, 0.3); }
+
+/* PTT Live Badge */
+#mqPttBadge {
+  position: fixed;
+  bottom: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 960;
+  display: none;
+  padding: 5px 14px;
+  border-radius: 99px;
+  background: rgba(196, 52, 82, 0.92);
+  border: 1px solid rgba(255, 207, 146, 0.6);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+#mqPttBadge.active { display: block; }
+
+/* Quick-Prompt Chips above chat bar */
+#mqQuickChips {
+  display: none;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+#gcTextRow.open ~ #mqQuickChips,
+#mqQuickChips.visible {
+  display: flex;
+}
+.mq-quick-chip {
+  padding: 4px 9px;
+  border-radius: 99px;
+  border: 1px solid rgba(255, 207, 146, 0.24);
+  background: rgba(22, 11, 18, 0.8);
+  color: var(--csm-cream);
+  font-size: 11px;
+  cursor: pointer;
+}
+.mq-quick-chip:hover {
+  background: rgba(224, 90, 109, 0.32);
+  border-color: rgba(255, 207, 146, 0.55);
+}
+
+/* Transcript Drawer Items */
+.mq-tx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.mq-tx-toolbar button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 207, 146, 0.28);
+  background: rgba(255, 240, 222, 0.06);
+  color: var(--csm-cream);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mq-tx-toolbar button:hover { background: rgba(224, 90, 109, 0.26); }
+.mq-tx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.mq-tx-item {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(255, 240, 222, 0.04);
+  border: 1px solid rgba(255, 228, 190, 0.11);
+}
+.mq-tx-item.user { border-left: 3px solid var(--csm-gold); }
+.mq-tx-item.model { border-left: 3px solid #e05a6d; }
+.mq-tx-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  color: var(--csm-muted);
+  margin-bottom: 3px;
+}
+.mq-tx-text {
+  font-size: 12.6px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mq-ambient-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.mq-ambient-btn {
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 228, 190, 0.18);
+  background: rgba(255, 240, 222, 0.05);
+  color: var(--csm-cream);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mq-ambient-btn.active {
+  background: rgba(224, 90, 109, 0.28);
+  border-color: rgba(255, 207, 146, 0.55);
+}
+.mq-timer-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+.mq-timer-display {
+  font-size: 36px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--csm-gold);
+  font-variant-numeric: tabular-nums;
+  padding: 8px 0;
+}
+

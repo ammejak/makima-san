@@ -4,6 +4,30 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.3] — 2026-12-28
+
+### Added (12 New Features & QoL Upgrades)
+- **Command Palette (`Ctrl+K` / `Cmd+K`):** Zero-dependency fuzzy launcher (`lib/makima-qol.js`) using a native `<dialog>` top-layer modal with keyboard navigation (`↑`/`↓`/`Enter`/`Esc`) over 35+ actions (calls, rooms, outfits, presets, timers, ambient audio, exports, toggles).
+- **Focus & Pomodoro Companion Timer:** Floating `#mqFocusPill` countdown with `25m` Focus / `5m` Break / `15m` Long Break presets, WebAudio chime, stage expression reaction, and live Gemini cue.
+- **Conversation Transcript Drawer & Export:** Searchable native `<dialog>` transcript viewer with turn count, per-turn copy, **Export `.md`**, **Export `.json`**, and clear memory.
+- **Procedural Ambient Soundscapes Mixer:** 100% offline WebAudio soundscape synthesizer (`Rain`, `Division 4 Fan`, `Late Night Cafe`) with persistent volume control.
+- **Quick-Prompt Chips & Chat Slash Commands:** One-click chips above the chat bar plus slash commands (`/help`, `/pomodoro`, `/outfit`, `/room`, `/preset`, `/ambient`, `/transcript`, `/export`, `/snapshot`, `/palette`, `/clear`).
+- **Push-to-Talk Mode (Hold `Space`):** Optional PTT gating for Gemini Live mic input (off by default) with a live `PTT · LIVE MIC` badge and `audioStreamEnd` flush on release.
+- **Auto Time-of-Day Room Sync:** Automatically maps local clock hours to `morning`, `afternoon`, `sunset`, or `night` room lighting when no `?outfit=` or `?time=` query param is set.
+- **1-Click Stage Photo Snapshot (`S`):** Composites the active room backdrop, 2.5D character canvas, watermark, and caption into a downloadable PNG.
+- **Local Health & Diagnostics (`GET /api/health`):** Unified health endpoint across `obs_server.py`, `start_local.ps1`, and `MakimaSan.exe` with an in-Settings status card.
+- **Token-Saver Mode (`TOKEN_SAVER_MODE`):** Trims prompt history turns and remembered facts across both the Web Companion and Discord Bot to minimize token usage.
+- **Persona Quick Presets:** One-click `Classic`, `Movie`, `Study`, `Casual`, and `Concise` presets in Web Settings and Discord (`/makima persona`, `!persona`).
+- **Settings & Discord QoL Upgrades:** Password reveal eye toggles, live Gemini voice volume slider (`0–150%`), dynamic runtime `OWNER_USER_ID` / `COMMAND_PREFIX` / `TOKEN_SAVER_MODE` reloads in Discord, new `/makima ping|say|persona|voice|model` and `!ping`/`!say`/`!persona` commands, plus `MakimaSan.exe` upgrades (`Auto-Start Web` persisted in `launcher.ini`, **Restart Bot**, **Copy Local URL**, and **Clear Log**).
+
+### Fixed & Improved
+- Unified remaining user-facing labels across `lib/airi-standalone.js` and `lib/airi-bridge.js` under **Makima-san** branding (preserving Credits & `LICENSE`).
+- All 11 new web QoL features are individually toggleable via checkboxes in **⚙️ Makima-san Settings**.
+- Added `launcher.ini` to `.gitignore` and release packaging scrub lists so local launcher preferences never leak into commits or ZIPs.
+- Fixed `outGain` / `pttHeld` cleanup on call stop and added `Escape` close handling for the Settings modal.
+
+---
+
 ## [v1.2.2] — 2026-12-28
 
 ### Fixed & Changed
