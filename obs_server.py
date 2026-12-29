@@ -120,6 +120,8 @@ def write_env_payload(payload):
             if k == 'MAKIMA_VOICE' and (not val or val.lower() == 'eris'):
                 val = 'Fola'
             updates[k] = val
+        if str(incoming.get('CLEAR_GITHUB_TOKEN', '')).strip() == '1':
+            updates['GITHUB_TOKEN'] = ''
         seen = set()
         new_lines = []
         for line in lines:
@@ -481,7 +483,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_json(200, {
                 'ok': True,
                 'server': 'obs_server.py',
-                'version': 'v1.2.6',
+                'version': 'v1.2.7',
                 'envExists': ENV_PATH.is_file(),
                 'personaExists': PERSONA_PATH.is_file(),
                 'memoryExists': (Path(ROOT) / 'discord-bot' / 'memory.json').is_file(),

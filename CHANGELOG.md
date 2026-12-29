@@ -4,6 +4,18 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.7] — 2026-12-28
+
+### Added & Fixed
+- **Full Suite & Small-Fix In-App Updater (`MakimaSan.exe`):** Upgraded the launcher updater to detect **both** new versioned releases (downloading & updating the full suite + EXE) **and** small commits pushed to `main` (highlighting **`Fix +N`**, downloading & applying only updated app files while preserving `.env`, `persona.json`, `memory.json`, `launcher.ini`, and `node_modules`). Tracks applied commit SHA in `launcher.ini`.
+- **GitHub Gist / `.env` Saving & Sync Feedback:** Added **Save Gist**, **Disconnect / Clear** (`CLEAR_GITHUB_TOKEN=1` across `obs_server.py`, `start_local.ps1`, and `MakimaLauncher.cs`), and inline `#gcGistFeedback`; **Sync Now** and **Create Private Gist** now save to `discord-bot/.env` first and display exact GitHub HTTP status/error reasons.
+- **Dynamic Gist Config & Local Memory Persistence (`discord-bot/bot.js`):** Gist helpers and `!memory` now read `GITHUB_TOKEN`/`GIST_ID` dynamically (persisting auto-created `GIST_ID` to `.env`), and partial `inText`/`outText` flush to local `memory.json` on WS close and `destroySession`.
+- **Deduplicated `1011` Quota Fallback (`discord-bot/bot.js`):** Added stale-WS guard, `isSwitchingModel`/`fallbackAttempted`/`quotaNotified`, persisted `GEMINI_LIVE_MODEL=models/gemini-3.8-live` on fallback, and stopped retrying if `gemini-3.8-live` also returns `1011`.
+- **Fixed `@Makima join` Timeout (`discord-bot/bot.js`):** Added `getVoiceConnection` check and per-guild `joiningGuilds` lock (replies `"Already in vc."` if `Ready` in the same channel; destroys stale/other connection with 400ms wait before rejoining).
+- **Tab Title (`Makimasan`):** Updated `<title>`, `og:title`, `manifest.json` `name`/`short_name`, and dynamic `document.title` in `lib/app.js` to **`Makimasan`**.
+
+---
+
 ## [v1.2.6] — 2026-12-28
 
 ### Added & Improved

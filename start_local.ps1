@@ -77,6 +77,7 @@ function Save-EnvPayload($Incoming) {
     if ($k -eq 'MAKIMA_VOICE' -and (-not $v -or $v.ToLowerInvariant() -eq 'eris')) { $v = 'Fola' }
     $updates[$k] = $v
   }
+  if (([string]$vals.CLEAR_GITHUB_TOKEN).Trim() -eq '1') { $updates['GITHUB_TOKEN'] = '' }
   $seen = @{}
   $outLines = New-Object System.Collections.Generic.List[string]
   foreach ($line in $lines) {
@@ -227,7 +228,7 @@ try {
         $Payload = @{
           ok = $true
           server = 'start_local.ps1'
-          version = 'v1.2.6'
+          version = 'v1.2.7'
           envExists = (Test-Path -LiteralPath $EnvPath -PathType Leaf)
           personaExists = (Test-Path -LiteralPath $PersonaPath -PathType Leaf)
           memoryExists = (Test-Path -LiteralPath $MemPath -PathType Leaf)

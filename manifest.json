@@ -1,6 +1,6 @@
 {
-  "name": "Makima-san",
-  "short_name": "Makima-san",
+  "name": "Makimasan",
+  "short_name": "Makimasan",
   "description": "Unified 2.5D AI Companion with Gemini Live, Multi-LLM AIRI Studio, Beras-TTS, VTuber Suite, Desktop Pet, and Persistent Memory",
   "start_url": "./",
   "display": "standalone",

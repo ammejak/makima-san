@@ -8,6 +8,7 @@ const prism = require('prism-media');
 const { Client, GatewayIntentBits, Partials, SlashCommandBuilder } = require('discord.js');
 const {
   joinVoiceChannel,
+  getVoiceConnection,
   createAudioPlayer,
   createAudioResource,
   AudioPlayerStatus,
@@ -17,6 +18,8 @@ const {
   entersState,
   VoiceConnectionStatus
 } = require('@discordjs/voice');
+
+const joiningGuilds = new Set();
 
 const ENV_FILE = path.join(__dirname, '.env');
 const ENV_EXAMPLE_FILE = path.join(__dirname, '.env.example');
@@ -175,7 +178,9 @@ function getRuntimeConfig() {
     prefix: (process.env.COMMAND_PREFIX || '!').trim() || '!',
     ownerUserId: (process.env.OWNER_USER_ID || '').trim(),
     vcEchoGuard: process.env.VC_ECHO_GUARD !== '0',
-    tokenSaver: process.env.TOKEN_SAVER_MODE === '1'
+    tokenSaver: process.env.TOKEN_SAVER_MODE === '1',
+    githubToken: (process.env.GITHUB_TOKEN || '').trim(),
+    gistId: (process.env.GIST_ID || '').trim()
   };
 }
 
@@ -469,13 +474,14 @@ function addFact(text) {
 
 // ---------- Private GitHub Gist Sync ----------
 async function ensureGistExists() {
-  if (!GITHUB_TOKEN || GIST_ID) return;
+  const rt = getRuntimeConfig();
+  if (!rt.githubToken || rt.gistId) return;
   try {
     const store = loadStore();
     const r = await fetch('https://api.github.com/gists', {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Authorization: `Bearer ${rt.githubToken}`,
         Accept: 'application/vnd.github+json',
         'Content-Type': 'application/json'
       },
@@ -490,18 +496,20 @@ async function ensureGistExists() {
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const created = await r.json();
     GIST_ID = created.id;
-    console.log(`\n[Gist Sync] Created private Gist! Add this to your .env AND website Settings:\nGIST_ID=${GIST_ID}\n`);
+    updateLocalEnvKey('GIST_ID', created.id);
+    console.log(`\n[Gist Sync] Created private Gist & saved to .env: GIST_ID=${GIST_ID}\n`);
   } catch (err) {
     console.warn('[Gist Sync] Could not auto-create Gist:', err.message);
   }
 }
 
 async function pullFromGist() {
-  if (!GITHUB_TOKEN || !GIST_ID) return false;
+  const rt = getRuntimeConfig();
+  if (!rt.githubToken || !rt.gistId) return false;
   try {
-    const r = await fetch(`https://api.github.com/gists/${encodeURIComponent(GIST_ID)}`, {
+    const r = await fetch(`https://api.github.com/gists/${encodeURIComponent(rt.gistId)}`, {
       headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Authorization: `Bearer ${rt.githubToken}`,
         Accept: 'application/vnd.github+json'
       }
     });
@@ -529,14 +537,15 @@ async function pullFromGist() {
 }
 
 async function pushToGist() {
-  if (!GITHUB_TOKEN || !GIST_ID) return false;
+  const rt = getRuntimeConfig();
+  if (!rt.githubToken || !rt.gistId) return false;
   try {
     await pullFromGist();
     const store = loadStore();
-    const r = await fetch(`https://api.github.com/gists/${encodeURIComponent(GIST_ID)}`, {
+    const r = await fetch(`https://api.github.com/gists/${encodeURIComponent(rt.gistId)}`, {
       method: 'PATCH',
       headers: {
-        Authorization: `Bearer ${GITHUB_TOKEN}`,
+        Authorization: `Bearer ${rt.githubToken}`,
         Accept: 'application/vnd.github+json',
         'Content-Type': 'application/json'
       },
@@ -555,7 +564,8 @@ async function pushToGist() {
 }
 
 function scheduleGistPush() {
-  if (!GITHUB_TOKEN || !GIST_ID) return;
+  const rt = getRuntimeConfig();
+  if (!rt.githubToken || !rt.gistId) return;
   clearTimeout(gistPushTimer);
   gistPushTimer = setTimeout(() => { pushToGist(); }, 1200);
 }
@@ -691,7 +701,7 @@ function writePlaybackChunk(session, stereo48) {
 
 function openGeminiWebSocket(session, modelOverride = '') {
   const rt = getRuntimeConfig();
-  const activeModel = modelOverride ? normalizeLiveModel(modelOverride) : rt.geminiLiveModel;
+  const activeModel = modelOverride ? normalizeLiveModel(modelOverride) : (session.activeModel || rt.geminiLiveModel);
   const apiKey = rt.geminiApiKey || GEMINI_API_KEY;
   const url =
     'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' +
@@ -823,6 +833,15 @@ function openGeminiWebSocket(session, modelOverride = '') {
   });
 
   ws.on('close', (code, reasonBuf) => {
+    if (session.ws !== ws) return;
+    if (session.inText.trim()) {
+      appendMemory('user', session.inText);
+      session.inText = '';
+    }
+    if (session.outText.trim()) {
+      appendMemory('model', session.outText);
+      session.outText = '';
+    }
     const reason = reasonBuf ? reasonBuf.toString('utf8') : '';
     console.warn(`[Gemini Live] Closed (code=${code}${reason ? `, reason=${reason}` : ''})`);
     session.setupReady = false;
@@ -830,23 +849,33 @@ function openGeminiWebSocket(session, modelOverride = '') {
     session.isResponding = false;
     if (!session.intentionalClose) {
       const isQuota = code === 1011 || /quota|resource_exhausted|rate.?limit|billing/i.test(reason);
-      if (isQuota && activeModel === 'models/gemini-live-1' && !session.usedQuotaFallback) {
-        session.usedQuotaFallback = true;
+      if (isQuota && activeModel === 'models/gemini-live-1' && !session.fallbackAttempted && !session.isSwitchingModel) {
+        session.isSwitchingModel = true;
+        session.fallbackAttempted = true;
+        session.activeModel = 'models/gemini-3.8-live';
+        updateLocalEnvKey('GEMINI_LIVE_MODEL', 'models/gemini-3.8-live');
         if (session.textChannel) {
           session.textChannel.send(
             `⚠️ **Gemini Live disconnected: API quota exceeded (${code || 1011})** on \`models/gemini-live-1\`. ` +
-            'Automatically switching this VC session to `models/gemini-3.8-live` (you can also update `GEMINI_LIVE_MODEL` in Web Settings)…'
+            'Switching this session & `.env` to `models/gemini-3.8-live`…'
           ).catch(() => {});
         }
-        openGeminiWebSocket(session, 'models/gemini-3.8-live');
+        try {
+          openGeminiWebSocket(session, 'models/gemini-3.8-live');
+        } finally {
+          session.isSwitchingModel = false;
+        }
         return;
       }
       if (session.textChannel) {
         if (isQuota) {
-          session.textChannel.send(
-            `⚠️ **Gemini Live disconnected: API quota exceeded (${code || 1011})**${reason ? ` — _${reason}_` : ''}. ` +
-            'Check your Gemini API quota/billing or switch `GEMINI_LIVE_MODEL` in Web Settings, then run `!resetvc` (or `!leave` & `!join`).'
-          ).catch(() => {});
+          if (!session.quotaNotified) {
+            session.quotaNotified = true;
+            session.textChannel.send(
+              `⚠️ **Gemini Live disconnected: API quota exceeded (${code || 1011})** on \`${activeModel}\`${reason ? ` — _${reason}_` : ''}. ` +
+              'Stopped retrying — check your Gemini API quota/billing or switch `GEMINI_LIVE_MODEL` in Web Settings, then run `!resetvc`.'
+            ).catch(() => {});
+          }
         } else if (code && code !== 1000 && code !== 1005) {
           session.textChannel.send(
             `⚠️ **Gemini Live disconnected (code=${code}${reason ? `: ${reason}` : ''}).** Run \`!resetvc\` (or \`!leave\` & \`!join\`) to reconnect.`
@@ -882,6 +911,9 @@ function createGeminiSession(guildId, textChannel, movieTitle = '') {
     vcId: null,
     setupReady: false,
     intentionalClose: false,
+    isSwitchingModel: false,
+    fallbackAttempted: false,
+    quotaNotified: false,
     isSpeaking: false,
     isResponding: false,
     isPlaying: false,
@@ -992,42 +1024,62 @@ async function joinVoiceForChannel(guild, vc, textChannel, movieTitle = '') {
   if (st.miyoriaSettings.enableDiscordVoiceCall === false) {
     throw new Error('Discord Voice Call Input is disabled in Makima-san Settings (`/makima toggle`).');
   }
-  await pullFromGist();
-  destroySession(guild.id);
-  const session = createGeminiSession(guild.id, textChannel, movieTitle);
-  session.vcId = vc.id;
-  const connection = joinVoiceChannel({
-    channelId: vc.id,
-    guildId: vc.guild.id,
-    adapterCreator: vc.guild.voiceAdapterCreator,
-    selfDeaf: false
-  });
-  session.connection = connection;
-  connection.on('error', (err) => {
-    console.warn('[Voice] Connection error:', err.message);
-  });
-  connection.on(VoiceConnectionStatus.Disconnected, async () => {
-    try {
-      await Promise.race([
-        entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
-        entersState(connection, VoiceConnectionStatus.Connecting, 5_000)
-      ]);
-    } catch {
-      console.warn('[Voice] Disconnected permanently; cleaning up session.');
+  if (joiningGuilds.has(guild.id)) {
+    return { alreadyJoining: true, session: sessions.get(guild.id), store: st };
+  }
+  const existing = getVoiceConnection(guild.id);
+  if (existing && existing.joinConfig?.channelId === vc.id && existing.state.status === VoiceConnectionStatus.Ready) {
+    const active = sessions.get(guild.id);
+    if (active && textChannel) active.textChannel = textChannel;
+    return { alreadyInVc: true, session: active, store: st };
+  }
+  joiningGuilds.add(guild.id);
+  try {
+    await pullFromGist();
+    if (existing) {
+      destroySession(guild.id);
+      try { existing.destroy(); } catch {}
+      await new Promise(r => setTimeout(r, 400));
+    } else {
       destroySession(guild.id);
     }
-  });
-  connection.subscribe(session.player);
-  try {
-    await entersState(connection, VoiceConnectionStatus.Ready, 25_000);
-  } catch (err) {
-    destroySession(guild.id);
-    throw new Error(
-      'Voice handshake timed out. Run `npm install` inside `discord-bot/` (installs `@discordjs/voice` v0.19 + `@snazzah/davey` + `libsodium-wrappers`) and check firewall/UDP access.'
-    );
+    const session = createGeminiSession(guild.id, textChannel, movieTitle);
+    session.vcId = vc.id;
+    const connection = joinVoiceChannel({
+      channelId: vc.id,
+      guildId: vc.guild.id,
+      adapterCreator: vc.guild.voiceAdapterCreator,
+      selfDeaf: false
+    });
+    session.connection = connection;
+    connection.on('error', (err) => {
+      console.warn('[Voice] Connection error:', err.message);
+    });
+    connection.on(VoiceConnectionStatus.Disconnected, async () => {
+      try {
+        await Promise.race([
+          entersState(connection, VoiceConnectionStatus.Signalling, 5_000),
+          entersState(connection, VoiceConnectionStatus.Connecting, 5_000)
+        ]);
+      } catch {
+        console.warn('[Voice] Disconnected permanently; cleaning up session.');
+        destroySession(guild.id);
+      }
+    });
+    connection.subscribe(session.player);
+    try {
+      await entersState(connection, VoiceConnectionStatus.Ready, 25_000);
+    } catch (err) {
+      destroySession(guild.id);
+      throw new Error(
+        'Voice handshake timed out. Run `npm install` inside `discord-bot/` (installs `@discordjs/voice` v0.19 + `@snazzah/davey` + `libsodium-wrappers`) and check firewall/UDP access.'
+      );
+    }
+    attachVoiceReceiver(session);
+    return { session, store: loadStore() };
+  } finally {
+    joiningGuilds.delete(guild.id);
   }
-  attachVoiceReceiver(session);
-  return { session, store: loadStore() };
 }
 
 function resetVoiceSession(guildId, textChannel = null) {
@@ -1045,7 +1097,10 @@ function resetVoiceSession(guildId, textChannel = null) {
   s.isSpeaking = false;
   s.isResponding = false;
   s.isPlaying = false;
-  s.usedQuotaFallback = false;
+  s.isSwitchingModel = false;
+  s.fallbackAttempted = false;
+  s.quotaNotified = false;
+  s.activeModel = getRuntimeConfig().geminiLiveModel;
   s.subscriptions.clear();
   try { s.player.stop(true); } catch {}
   s.pcmOut = null;
@@ -1057,6 +1112,14 @@ function resetVoiceSession(guildId, textChannel = null) {
 function destroySession(guildId) {
   const s = sessions.get(guildId);
   if (!s) return;
+  if (s.inText.trim()) {
+    appendMemory('user', s.inText);
+    s.inText = '';
+  }
+  if (s.outText.trim()) {
+    appendMemory('model', s.outText);
+    s.outText = '';
+  }
   s.intentionalClose = true;
   if (s.drainTimer) {
     clearTimeout(s.drainTimer);
@@ -1500,7 +1563,10 @@ client.on('interactionCreate', async (interaction) => {
       await interaction.deferReply();
       try {
         const movie = interaction.options.getString('movie') || '';
-        const { store: st } = await joinVoiceForChannel(interaction.guild, vc, interaction.channel, movie);
+        const res = await joinVoiceForChannel(interaction.guild, vc, interaction.channel, movie);
+        if (res.alreadyInVc) return interaction.editReply('Already in vc.');
+        if (res.alreadyJoining) return interaction.editReply('Already joining voice channel…');
+        const st = res.store;
         return interaction.editReply(
           movie
             ? `Joined **${vc.name}** for watch-along (**${movie}**) · loaded ${st.memory.length} msgs & ${st.facts.length} facts. Speak in the call anytime.`
@@ -1779,12 +1845,15 @@ client.on('messageCreate', async (message) => {
       return message.reply('Join a Discord voice channel first, then run `!join` or `!watch <movie>`.');
     }
     try {
-      const { store: st } = await joinVoiceForChannel(
+      const res = await joinVoiceForChannel(
         message.guild,
         vc,
         message.channel,
         cmd === 'watch' ? (arg || 'our movie') : ''
       );
+      if (res.alreadyInVc) return message.reply('Already in vc.');
+      if (res.alreadyJoining) return message.reply('Already joining voice channel…');
+      const st = res.store;
       return message.reply(
         cmd === 'watch'
           ? `Joined **${vc.name}** for movie watch-along${arg ? ` (**${arg}**)` : ''} (loaded ${st.memory.length} msgs & ${st.facts.length} facts).`
@@ -1818,7 +1887,7 @@ client.on('messageCreate', async (message) => {
   if (cmd === 'memory') {
     const st = loadStore();
     return message.reply(
-      `Shared memory: **${st.memory.length}** messages · **${st.facts.length}** long-term facts · Gist sync: **${GITHUB_TOKEN && GIST_ID ? 'ON' : 'OFF (local only)'}**`
+      `Shared memory: **${st.memory.length}** messages · **${st.facts.length}** long-term facts · Gist sync: **${rt.githubToken && rt.gistId ? 'ON' : 'OFF (local only)'}**`
     );
   }
 
