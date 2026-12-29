@@ -15,8 +15,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Makima-san Local Desktop Suite")]
 [assembly: AssemblyProduct("Makima-san")]
-[assembly: AssemblyVersion("1.2.4.0")]
-[assembly: AssemblyFileVersion("1.2.4.0")]
+[assembly: AssemblyVersion("1.2.5.0")]
+[assembly: AssemblyFileVersion("1.2.5.0")]
 
 namespace MakimaCompanionApp
 {
@@ -59,7 +59,7 @@ namespace MakimaCompanionApp
         private volatile bool _updating = false;
         private bool _forceClose = false;
 
-        private const string CurrentVersion = "v1.2.4";
+        private const string CurrentVersion = "v1.2.5";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
         private const string ReleasesPageUrl = "https://github.com/ammejak/makima-san/releases/latest";
@@ -412,6 +412,8 @@ namespace MakimaCompanionApp
             moreMenu.Items.Add("Edit discord-bot/.env in Notepad", null, (s, e) => OpenEnvFile());
             moreMenu.Items.Add(new ToolStripSeparator());
             moreMenu.Items.Add("Check & Install Update (" + CurrentVersion + ")", null, (s, e) => CheckForUpdatesAsync(false));
+            moreMenu.Items.Add(new ToolStripSeparator());
+            moreMenu.Items.Add("Uninstall Makima-san...", null, (s, e) => UninstallMakima());
 
             _btnUpdate = MakeBtn("Update", subtleBtn, gold, 88, false, false);
             _btnUpdate.Click += (s, e) => CheckForUpdatesAsync(false);
@@ -486,13 +488,16 @@ namespace MakimaCompanionApp
             _btnPetToggle.Click += (s, e) => TogglePet();
             Button btnCheck = MakeBtn("Check Stack", footerBtn, muted, 92, false, true);
             btnCheck.Click += (s, e) => CheckLocalStackAsync();
+            Button btnUninstall = MakeBtn("Uninstall", footerBtn, Color.FromArgb(252, 165, 165), 86, false, true);
+            btnUninstall.Click += (s, e) => UninstallMakima();
             Panel petCard = MakeCard(
                 "Offline TTS / MCP Bridge & Desktop Pet",
                 out _bridgeStatusLbl,
                 "● Bridge stopped · Pet closed",
                 cardBg,
                 muted,
-                new Button[] { _btnBridgeToggle, _btnPetToggle, btnCheck }
+                new Button[] { _btnBridgeToggle, _btnPetToggle },
+                new Button[] { btnCheck, btnUninstall }
             );
 
             controls.Controls.Add(webCard, 0, 0);
@@ -1722,6 +1727,187 @@ namespace MakimaCompanionApp
                     }
                 }
             });
+        }
+
+        private static bool IsSafeDedicatedSuiteDir(string dir)
+        {
+            if (string.IsNullOrEmpty(dir)) return false;
+            string full;
+            try { full = Path.GetFullPath(dir).TrimEnd('\\'); }
+            catch { return false; }
+            if (full.Length <= 3) return false;
+            try
+            {
+                string root = Path.GetPathRoot(full);
+                if (!string.IsNullOrEmpty(root) && string.Equals(full, root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            catch { return false; }
+
+            string userProfile = "";
+            try { userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
+            string[] protectedDirs = new string[]
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                userProfile,
+                string.IsNullOrEmpty(userProfile) ? "" : Path.Combine(userProfile, "Downloads"),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+                Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                Path.GetTempPath()
+            };
+            for (int i = 0; i < protectedDirs.Length; i++)
+            {
+                string p = protectedDirs[i];
+                if (string.IsNullOrEmpty(p)) continue;
+                try
+                {
+                    string np = Path.GetFullPath(p).TrimEnd('\\');
+                    if (string.Equals(full, np, StringComparison.OrdinalIgnoreCase)) return false;
+                }
+                catch { }
+            }
+
+            return File.Exists(Path.Combine(full, "index.html")) &&
+                   File.Exists(Path.Combine(full, "lib", "csm-stage.js"));
+        }
+
+        private void UninstallMakima()
+        {
+            if (_updating) return;
+            string currentExe = Application.ExecutablePath;
+            string targetDir;
+            try { targetDir = Path.GetFullPath(_baseDir).TrimEnd('\\'); }
+            catch { targetDir = _baseDir; }
+            bool isSuiteDir = IsSafeDedicatedSuiteDir(targetDir);
+            bool removeFolder = false;
+
+            if (isSuiteDir)
+            {
+                DialogResult choice = MessageBox.Show(
+                    "Uninstall Makima-san?\n\n" +
+                    "Yes  — Remove the entire Makima-san folder:\n" + targetDir + "\n(app, web files, .env, persona.json, and memories)\n\n" +
+                    "No   — Remove only MakimaSan.exe, .new, and launcher.ini\n(keeps your .env, persona.json, and memories)\n\n" +
+                    "Cancel — Keep Makima-san installed.",
+                    "Uninstall Makima-san",
+                    MessageBoxButtons.YesNoCancel,
+                    MessageBoxIcon.Warning
+                );
+                if (choice == DialogResult.Cancel) return;
+                if (choice == DialogResult.Yes)
+                {
+                    DialogResult confirm = MessageBox.Show(
+                        "Are you sure you want to permanently delete this folder and all files inside it?\n\n" + targetDir,
+                        "Confirm Full Uninstall",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2
+                    );
+                    if (confirm != DialogResult.Yes) return;
+                    removeFolder = true;
+                }
+            }
+            else
+            {
+                DialogResult confirm = MessageBox.Show(
+                    "Remove this Makima-san executable?\n\n" +
+                    currentExe + "\n\n" +
+                    "Your containing folder (" + targetDir + ") will NOT be deleted.",
+                    "Uninstall Makima-san",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning,
+                    MessageBoxDefaultButton.Button2
+                );
+                if (confirm != DialogResult.Yes) return;
+            }
+
+            try
+            {
+                StopAllServices();
+                if (_trayIcon != null) _trayIcon.Visible = false;
+
+                // Best-effort shortcut cleanup
+                string[] shortcutDirs = new string[]
+                {
+                    Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                    Environment.GetFolderPath(Environment.SpecialFolder.Programs)
+                };
+                for (int i = 0; i < shortcutDirs.Length; i++)
+                {
+                    try
+                    {
+                        if (!string.IsNullOrEmpty(shortcutDirs[i]))
+                        {
+                            string lnk = Path.Combine(shortcutDirs[i], "Makima-san.lnk");
+                            if (File.Exists(lnk)) File.Delete(lnk);
+                        }
+                    }
+                    catch { }
+                }
+
+                string tempDir = Path.GetTempPath();
+                try { Environment.CurrentDirectory = tempDir; } catch { }
+
+                string scriptPath = Path.Combine(tempDir, "makima_uninstall_" + Process.GetCurrentProcess().Id + ".cmd");
+                StringBuilder sb = new StringBuilder();
+                sb.AppendLine("@echo off");
+                sb.AppendLine("setlocal");
+                if (removeFolder)
+                {
+                    sb.AppendLine("set \"TARGET_DIR=" + targetDir + "\"");
+                    sb.AppendLine("for /L %%i in (1,1,20) do (");
+                    sb.AppendLine("  rmdir /s /q \"%TARGET_DIR%\" >nul 2>&1");
+                    sb.AppendLine("  if not exist \"%TARGET_DIR%\" goto done");
+                    sb.AppendLine("  ping -n 2 127.0.0.1 >nul");
+                    sb.AppendLine(")");
+                    sb.AppendLine(":done");
+                    sb.AppendLine("del \"%~f0\" >nul 2>&1");
+                }
+                else
+                {
+                    sb.AppendLine("set \"TARGET_EXE=" + currentExe + "\"");
+                    sb.AppendLine("set \"TARGET_NEW=" + currentExe + ".new\"");
+                    sb.AppendLine("set \"TARGET_INI=" + _iniPath + "\"");
+                    sb.AppendLine("for /L %%i in (1,1,20) do (");
+                    sb.AppendLine("  del /f /q \"%TARGET_EXE%\" >nul 2>&1");
+                    sb.AppendLine("  if not exist \"%TARGET_EXE%\" goto cleanup");
+                    sb.AppendLine("  ping -n 2 127.0.0.1 >nul");
+                    sb.AppendLine(")");
+                    sb.AppendLine(":cleanup");
+                    sb.AppendLine("if exist \"%TARGET_NEW%\" del /f /q \"%TARGET_NEW%\" >nul 2>&1");
+                    sb.AppendLine("if exist \"%TARGET_INI%\" del /f /q \"%TARGET_INI%\" >nul 2>&1");
+                    sb.AppendLine("del \"%~f0\" >nul 2>&1");
+                }
+                File.WriteAllText(scriptPath, sb.ToString(), Encoding.Default);
+
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = "/c \"" + scriptPath + "\"",
+                    WorkingDirectory = tempDir,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden,
+                    UseShellExecute = false
+                };
+                Process.Start(psi);
+                _forceClose = true;
+                Application.Exit();
+            }
+            catch (Exception ex)
+            {
+                AppendLog("Uninstall failed: " + ex.Message);
+                MessageBox.Show(
+                    "Could not start uninstaller: " + ex.Message,
+                    "Makima-san Uninstall Error",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error
+                );
+            }
         }
 
         private void OpenUrl(string url)

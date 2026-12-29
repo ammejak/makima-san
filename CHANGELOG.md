@@ -4,6 +4,13 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.5] — 2026-12-28
+
+### Added
+- **Safe In-App Uninstall Button (`MakimaSan.exe`):** Added an **Uninstall** button in the launcher (bottom card footer + `⋯` menu) that cleanly stops all services, removes optional `Makima-san.lnk` shortcuts, and lets you choose between removing **only `MakimaSan.exe`** (keeping `.env`, `persona.json`, and memories) or removing a dedicated Makima-san suite folder (with double confirmation and strict guards protecting Desktop, Documents, Downloads, UserProfile, Program Files, Windows, System, Temp, and drive roots).
+
+---
+
 ## [v1.2.4] — 2026-12-28
 
 ### Added & Improved

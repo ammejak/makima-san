@@ -9,7 +9,7 @@
 
 <p>
   <a href="https://ammejak.github.io/makima-san/"><img src="https://img.shields.io/badge/Live%20PWA-ammejak.github.io%2Fmakima--san-c9384a?style=for-the-badge" alt="Live PWA"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.4-f2b866?style=for-the-badge" alt="Changelog"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Changelog-v1.2.5-f2b866?style=for-the-badge" alt="Changelog"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f2b866?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/2.5D%20Rig-WebGL%20PSD-2b121d?style=for-the-badge" alt="WebGL 2.5D PSD">
   <img src="https://img.shields.io/badge/TTS-Beras--TTS%20(BM)%20%7C%20ElevenLabs%20%7C%20OpenAI-2b121d?style=for-the-badge" alt="Multi-TTS">
@@ -30,10 +30,10 @@
 ---
 
 <!-- WHATS_NEW_START -->
-## What's New (`v1.2.4`)
+## What's New (`v1.2.5`)
 
-- **1-Click In-App EXE Self-Updater:** `MakimaSan.exe` now checks GitHub Releases silently on launch, highlights its **Update `<tag>`** button when a new release is out, downloads & verifies the new EXE in-app (PE header + size checks), replaces itself cleanly, and restarts automatically — no manual GitHub downloads needed. Your `.env`, `persona.json`, `launcher.ini`, and memories stay untouched.
-- **Includes Everything in `v1.2.3`:** Command Palette (`Ctrl+K`), Focus Timer, Transcript Drawer & `.md`/`.json` Export, Offline Ambient Soundscapes, Quick-Prompt Chips & Slash Commands, Push-to-Talk (`Space`), Auto Time-of-Day Sync, Stage Photo Snapshot (`S`), `GET /api/health` Diagnostics, `TOKEN_SAVER_MODE`, Persona Quick Presets, and Launcher QoL.
+- **Safe In-App Uninstall Button:** `MakimaSan.exe` now includes an **Uninstall** button (bottom card + `⋯` menu) that stops running services, cleans up optional `Makima-san.lnk` shortcuts, and lets you remove just the EXE (preserving `.env`, `persona.json`, and memories) or a dedicated Makima-san suite folder with double confirmation and system-folder safety guards.
+- **Includes `v1.2.4` In-App Self-Updater & `v1.2.3` QoL Suite:** Click **Update** in `MakimaSan-v1.2.4.exe` to upgrade to `v1.2.5` automatically inside the app.
 
 *Looking for older releases? See [`CHANGELOG.md`](CHANGELOG.md).*
 <!-- WHATS_NEW_END -->
