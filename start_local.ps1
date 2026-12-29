@@ -227,7 +227,7 @@ try {
         $Payload = @{
           ok = $true
           server = 'start_local.ps1'
-          version = 'v1.2.3'
+          version = 'v1.2.4'
           envExists = (Test-Path -LiteralPath $EnvPath -PathType Leaf)
           personaExists = (Test-Path -LiteralPath $PersonaPath -PathType Leaf)
           memoryExists = (Test-Path -LiteralPath $MemPath -PathType Leaf)

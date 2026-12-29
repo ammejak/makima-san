@@ -4,6 +4,14 @@ All notable changes and releases for **Makima-san** (`ammejak/makima-san`).
 
 ---
 
+## [v1.2.4] — 2026-12-28
+
+### Added & Improved
+- **1-Click In-App EXE Self-Updater (`MakimaSan.exe`):** Added a dedicated **Update** button in the launcher header (plus `⋯` menu & tray menu). On startup, it silently checks GitHub Releases and highlights the **Update `<tag>`** button in gold whenever a newer version is available.
+- **Zero Manual Redownloads:** Clicking **Update** downloads the new `MakimaSan-<tag>.exe` inside the app, validates PE header (`MZ`) and file size bounds, stops running services cleanly, atomically swaps the executable via a hidden temp updater script, and relaunches automatically — preserving `.env`, `persona.json`, `launcher.ini`, and memory files.
+
+---
+
 ## [v1.2.3] — 2026-12-28
 
 ### Added (12 New Features & QoL Upgrades)

@@ -15,8 +15,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Makima-san Local Desktop Suite")]
 [assembly: AssemblyProduct("Makima-san")]
-[assembly: AssemblyVersion("1.2.3.0")]
-[assembly: AssemblyFileVersion("1.2.3.0")]
+[assembly: AssemblyVersion("1.2.4.0")]
+[assembly: AssemblyFileVersion("1.2.4.0")]
 
 namespace MakimaCompanionApp
 {
@@ -52,12 +52,14 @@ namespace MakimaCompanionApp
         private Button _btnWebToggle;
         private Button _btnBridgeToggle;
         private Button _btnPetToggle;
+        private Button _btnUpdate;
         private TextBox _logBox;
         private NotifyIcon _trayIcon;
         private ToolStripMenuItem _miAutoStartWeb;
+        private volatile bool _updating = false;
         private bool _forceClose = false;
 
-        private const string CurrentVersion = "v1.2.3";
+        private const string CurrentVersion = "v1.2.4";
         private const string LiveSiteUrl = "https://ammejak.github.io/makima-san/";
         private const string LatestReleaseApiUrl = "https://api.github.com/repos/ammejak/makima-san/releases/latest";
         private const string ReleasesPageUrl = "https://github.com/ammejak/makima-san/releases/latest";
@@ -135,7 +137,14 @@ namespace MakimaCompanionApp
                 {
                     StartWebServer();
                 }
+                try
+                {
+                    string leftoverNew = Application.ExecutablePath + ".new";
+                    if (File.Exists(leftoverNew)) File.Delete(leftoverNew);
+                }
+                catch { }
                 CheckLocalStackAsync();
+                CheckForUpdatesAsync(true);
             };
         }
 
@@ -402,13 +411,17 @@ namespace MakimaCompanionApp
             moreMenu.Items.Add("Open Live Site (GitHub Pages)", null, (s, e) => OpenUrl(LiveSiteUrl));
             moreMenu.Items.Add("Edit discord-bot/.env in Notepad", null, (s, e) => OpenEnvFile());
             moreMenu.Items.Add(new ToolStripSeparator());
-            moreMenu.Items.Add("Check for GitHub Updates (" + CurrentVersion + ")", null, (s, e) => CheckForUpdatesAsync());
+            moreMenu.Items.Add("Check & Install Update (" + CurrentVersion + ")", null, (s, e) => CheckForUpdatesAsync(false));
+
+            _btnUpdate = MakeBtn("Update", subtleBtn, gold, 88, false, false);
+            _btnUpdate.Click += (s, e) => CheckForUpdatesAsync(false);
 
             Button btnMore = MakeBtn("⋯", subtleBtn, muted, 40, false, false);
             btnMore.Click += (s, e) => moreMenu.Show(btnMore, new Point(0, btnMore.Height));
 
             headBtns.Controls.Add(btnStartLocal);
             headBtns.Controls.Add(btnStopAll);
+            headBtns.Controls.Add(_btnUpdate);
             headBtns.Controls.Add(btnMore);
 
             header.Controls.Add(titleStack, 0, 0);
@@ -530,7 +543,7 @@ namespace MakimaCompanionApp
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add("Open Launcher", null, (s, e) => RestoreFromTray());
             menu.Items.Add("Run Online (GitHub Pages)", null, (s, e) => OpenUrl(LiveSiteUrl));
-            menu.Items.Add("Check for Updates", null, (s, e) => CheckForUpdatesAsync());
+            menu.Items.Add("Check & Install Update", null, (s, e) => CheckForUpdatesAsync(false));
             menu.Items.Add("Start Local Stack", null, (s, e) => StartAllLocal());
             menu.Items.Add("Open Local Companion", null, (s, e) => OpenUrl("http://127.0.0.1:" + _webPort + "/?companion=1"));
             menu.Items.Add(new ToolStripSeparator());
@@ -1443,9 +1456,59 @@ namespace MakimaCompanionApp
             catch (Exception ex) { AppendLog("Could not open .env: " + ex.Message); }
         }
 
-        private void CheckForUpdatesAsync()
+        private static int CompareVersions(string a, string b)
         {
-            AppendLog("Checking GitHub for updates (current: " + CurrentVersion + ")...");
+            string ca = (a ?? "").Trim().TrimStart('v', 'V');
+            string cb = (b ?? "").Trim().TrimStart('v', 'V');
+            string[] pa = ca.Split('.');
+            string[] pb = cb.Split('.');
+            int max = Math.Max(Math.Max(pa.Length, pb.Length), 4);
+            for (int i = 0; i < max; i++)
+            {
+                int na = 0;
+                int nb = 0;
+                if (i < pa.Length) int.TryParse(Regex.Replace(pa[i], "[^0-9].*$", ""), out na);
+                if (i < pb.Length) int.TryParse(Regex.Replace(pb[i], "[^0-9].*$", ""), out nb);
+                if (na > nb) return 1;
+                if (na < nb) return -1;
+            }
+            return 0;
+        }
+
+        private static string ExtractExeAssetUrl(string releaseJson)
+        {
+            if (string.IsNullOrEmpty(releaseJson)) return "";
+            MatchCollection matches = Regex.Matches(releaseJson, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\"");
+            for (int i = 0; i < matches.Count; i++)
+            {
+                string url = matches[i].Groups[1].Value.Trim();
+                if (url.StartsWith("https://github.com/ammejak/makima-san/releases/download/", StringComparison.OrdinalIgnoreCase) &&
+                    url.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    return url;
+                }
+            }
+            return "";
+        }
+
+        private void SetUpdateButtonState(string text, Color backColor, Color foreColor, bool enabled)
+        {
+            if (_btnUpdate == null || IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(() => SetUpdateButtonState(text, backColor, foreColor, enabled))); } catch { }
+                return;
+            }
+            _btnUpdate.Text = text;
+            _btnUpdate.BackColor = backColor;
+            _btnUpdate.ForeColor = foreColor;
+            _btnUpdate.Enabled = enabled;
+        }
+
+        private void CheckForUpdatesAsync(bool silent)
+        {
+            if (_updating) return;
+            if (!silent) AppendLog("Checking GitHub for updates (current: " + CurrentVersion + ")...");
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
@@ -1465,45 +1528,198 @@ namespace MakimaCompanionApp
 
                     Match m = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
                     string latestTag = m.Success ? m.Groups[1].Value.Trim() : "";
+                    string exeUrl = ExtractExeAssetUrl(json);
                     if (string.IsNullOrEmpty(latestTag))
                     {
-                        AppendLog("Could not read latest release tag. Opening Releases page...");
-                        OpenUrl(ReleasesPageUrl);
+                        if (!silent)
+                        {
+                            AppendLog("Could not read latest release tag. Opening Releases page...");
+                            OpenUrl(ReleasesPageUrl);
+                        }
                         return;
                     }
 
-                    if (string.Equals(latestTag, CurrentVersion, StringComparison.OrdinalIgnoreCase))
+                    if (CompareVersions(latestTag, CurrentVersion) <= 0)
                     {
-                        AppendLog("Makima-san is up to date (" + CurrentVersion + ").");
-                        BeginInvoke(new Action(() =>
+                        if (!silent)
                         {
-                            MessageBox.Show(
-                                "Makima-san is already up to date (" + CurrentVersion + ").",
-                                "Makima-san Update",
-                                MessageBoxButtons.OK,
-                                MessageBoxIcon.Information
-                            );
-                        }));
+                            AppendLog("Makima-san is up to date (" + CurrentVersion + ").");
+                            BeginInvoke(new Action(() =>
+                            {
+                                MessageBox.Show(
+                                    "Makima-san is already up to date (" + CurrentVersion + ").",
+                                    "Makima-san Update",
+                                    MessageBoxButtons.OK,
+                                    MessageBoxIcon.Information
+                                );
+                            }));
+                        }
+                        return;
                     }
-                    else
+
+                    AppendLog("New release available: " + latestTag + " (current: " + CurrentVersion + ").");
+                    SetUpdateButtonState("Update " + latestTag, Color.FromArgb(242, 184, 102), Color.FromArgb(24, 10, 16), true);
+                    if (silent) return;
+
+                    BeginInvoke(new Action(() =>
                     {
-                        AppendLog("New release available: " + latestTag + " (you have " + CurrentVersion + ").");
-                        BeginInvoke(new Action(() =>
+                        if (!string.IsNullOrEmpty(exeUrl))
                         {
                             DialogResult r = MessageBox.Show(
-                                "A new Makima-san release is available: " + latestTag + " (current: " + CurrentVersion + ").\n\nOpen the GitHub Releases page to download the latest package?",
+                                "Update Makima-san from " + CurrentVersion + " to " + latestTag + " now?\n\nThis downloads the new MakimaSan.exe in-app, replaces the current executable, and restarts automatically.\nYour .env, persona.json, and memory files are preserved.",
+                                "Makima-san In-App Update",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information
+                            );
+                            if (r == DialogResult.Yes) DownloadAndApplyExeUpdateAsync(latestTag, exeUrl);
+                        }
+                        else
+                        {
+                            DialogResult r = MessageBox.Show(
+                                "A new Makima-san release is available: " + latestTag + " (current: " + CurrentVersion + "), but no EXE asset was found.\n\nOpen the GitHub Releases page?",
                                 "Makima-san Update Available",
                                 MessageBoxButtons.YesNo,
                                 MessageBoxIcon.Information
                             );
                             if (r == DialogResult.Yes) OpenUrl(ReleasesPageUrl);
-                        }));
-                    }
+                        }
+                    }));
                 }
                 catch (Exception ex)
                 {
-                    AppendLog("Update check failed: " + ex.Message + " — opening Releases page.");
-                    OpenUrl(ReleasesPageUrl);
+                    if (!silent)
+                    {
+                        AppendLog("Update check failed: " + ex.Message + " — opening Releases page.");
+                        OpenUrl(ReleasesPageUrl);
+                    }
+                }
+            });
+        }
+
+        private void DownloadAndApplyExeUpdateAsync(string latestTag, string exeUrl)
+        {
+            if (_updating) return;
+            _updating = true;
+            SetUpdateButtonState("Updating...", Color.FromArgb(66, 36, 48), Color.FromArgb(242, 184, 102), false);
+            AppendLog("Downloading " + latestTag + " inside app...");
+
+            string currentExe = Application.ExecutablePath;
+            string tempNew = currentExe + ".new";
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072 | SecurityProtocolType.Tls;
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create(exeUrl);
+                    req.UserAgent = "MakimaSanLauncher/" + CurrentVersion;
+                    req.AllowAutoRedirect = true;
+                    req.Timeout = 30000;
+                    req.ReadWriteTimeout = 30000;
+
+                    long totalBytes = 0;
+                    using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                    using (Stream netStream = resp.GetResponseStream())
+                    using (FileStream fs = new FileStream(tempNew, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        byte[] buf = new byte[16384];
+                        int read;
+                        while ((read = netStream.Read(buf, 0, buf.Length)) > 0)
+                        {
+                            totalBytes += read;
+                            if (totalBytes > 50L * 1024L * 1024L)
+                            {
+                                throw new InvalidDataException("Downloaded EXE exceeded 50 MB limit.");
+                            }
+                            fs.Write(buf, 0, read);
+                        }
+                    }
+
+                    if (totalBytes < 16384)
+                    {
+                        throw new InvalidDataException("Downloaded EXE is too small (" + totalBytes + " bytes).");
+                    }
+                    using (FileStream check = new FileStream(tempNew, FileMode.Open, FileAccess.Read, FileShare.Read))
+                    {
+                        int b0 = check.ReadByte();
+                        int b1 = check.ReadByte();
+                        if (b0 != 0x4D || b1 != 0x5A)
+                        {
+                            throw new InvalidDataException("Downloaded file is not a valid Windows executable (bad PE header).");
+                        }
+                    }
+
+                    BeginInvoke(new Action(() =>
+                    {
+                        try
+                        {
+                            AppendLog("Downloaded " + latestTag + " (" + totalBytes + " bytes). Stopping services and restarting...");
+                            StopAllServices();
+                            if (_trayIcon != null) _trayIcon.Visible = false;
+
+                            string scriptPath = Path.Combine(Path.GetTempPath(), "makima_update_" + Process.GetCurrentProcess().Id + ".cmd");
+                            StringBuilder sb = new StringBuilder();
+                            sb.AppendLine("@echo off");
+                            sb.AppendLine("setlocal");
+                            sb.AppendLine("set \"TARGET=" + currentExe + "\"");
+                            sb.AppendLine("set \"SRC=" + tempNew + "\"");
+                            sb.AppendLine("for /L %%i in (1,1,20) do (");
+                            sb.AppendLine("  move /y \"%SRC%\" \"%TARGET%\" >nul 2>&1");
+                            sb.AppendLine("  if not exist \"%SRC%\" goto relaunch");
+                            sb.AppendLine("  ping -n 2 127.0.0.1 >nul");
+                            sb.AppendLine(")");
+                            sb.AppendLine(":relaunch");
+                            sb.AppendLine("start \"\" \"%TARGET%\"");
+                            sb.AppendLine("del \"%~f0\" >nul 2>&1");
+                            File.WriteAllText(scriptPath, sb.ToString(), Encoding.Default);
+
+                            ProcessStartInfo psi = new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                Arguments = "/c \"" + scriptPath + "\"",
+                                CreateNoWindow = true,
+                                WindowStyle = ProcessWindowStyle.Hidden,
+                                UseShellExecute = false
+                            };
+                            Process.Start(psi);
+                            _forceClose = true;
+                            Application.Exit();
+                        }
+                        catch (Exception exUi)
+                        {
+                            try { if (File.Exists(tempNew)) File.Delete(tempNew); } catch { }
+                            _updating = false;
+                            SetUpdateButtonState("Update " + latestTag, Color.FromArgb(242, 184, 102), Color.FromArgb(24, 10, 16), true);
+                            AppendLog("Failed to launch updater: " + exUi.Message);
+                            DialogResult r = MessageBox.Show(
+                                "In-app update failed: " + exUi.Message + "\n\nOpen the GitHub Releases page instead?",
+                                "Makima-san Update Error",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Warning
+                            );
+                            if (r == DialogResult.Yes) OpenUrl(ReleasesPageUrl);
+                        }
+                    }));
+                }
+                catch (Exception ex)
+                {
+                    try { if (File.Exists(tempNew)) File.Delete(tempNew); } catch { }
+                    _updating = false;
+                    SetUpdateButtonState("Update " + latestTag, Color.FromArgb(242, 184, 102), Color.FromArgb(24, 10, 16), true);
+                    AppendLog("In-app update failed: " + ex.Message);
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            DialogResult r = MessageBox.Show(
+                                "In-app update failed: " + ex.Message + "\n\nOpen the GitHub Releases page to download manually?",
+                                "Makima-san Update Error",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Warning
+                            );
+                            if (r == DialogResult.Yes) OpenUrl(ReleasesPageUrl);
+                        }));
+                    }
                 }
             });
         }
